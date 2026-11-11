@@ -66,7 +66,7 @@
     const R = D.ratingBaselines;
     if (!R || !R.positions.length) return '';
     return `<h3>Player ratings</h3>
-      <p class="explain">Each player in a trade gets two ratings from his season average per game (bye weeks skipped). <b>vs #1</b> is his average ÷ the #1 player at his position × 100. <b>vs waivers</b> measures him between the best player on waivers right now (0) and the #1 (100), so a player you could replace for free rates 0 or below. Trade totals count players below waiver level as 0. These are shown for reference; they don't change the trade grades. The #1 and best waiver player must have played at least ${R.minGames} games.</p>
+      <p class="explain">What the "played out" ratings are measured against, over the whole season so far (each trade uses the same idea over the weeks since that trade). A rating is 0 at the best player on waivers right now and 100 at the #1 at the position; players below waiver level count as 0 in trade totals. Averages skip bye weeks, and both players must have played at least ${R.minGames} games.</p>
       ${table([
         { label: 'Pos', cls: 'l', v: (r) => r.pos },
         { label: '#1 player', cls: 'l', v: (r) => r.top?.name || '', h: (r) => (r.top ? `${esc(r.top.name)} <span class="muted">${fmt(r.top.ppg)}/wk</span>` : '—') },
@@ -342,9 +342,9 @@
       if (!T.trades.length) return '<p class="explain">No trades were made in this league this season.</p>';
       const scoreBadge = (score, g) => (score == null ? '<span class="badge grade-C">—</span>' : `<span class="badge grade-${g === 'A+' ? 'Aplus' : esc(g)}">${score} ${esc(g)}</span>`);
       const playerRow = (p, mode) => mode === 'day'
-        ? `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span><span class="muted" title="Counts ${Math.round((p.valueFactor ?? 1) * 100)}% of projected points">${esc(p.projRole || (p.projStarter ? 'Starter' : 'Bench'))}</span> · ${fmt(p.projPPG)}/wk${ratingTag(p)}</span></li>`
-        : `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span>${fmt(p.startedPts)} started · ${p.actualPPG == null ? '—' : fmt(p.actualPPG)}/wk <span class="${p.actualPPG != null && p.actualPPG >= p.projPPG ? 'pos' : 'neg'}">(proj ${fmt(p.projPPG)})</span></span></li>`;
-      const ratingTag = (p) => (p.rating ? ` · <span class="rating" title="Season avg ${fmt(p.rating.ppg)}/wk over ${p.rating.games} games. vs #1: compared with the best player at the position. vs waivers: 0 = no better than the best free agent, 100 = as good as the #1.">${p.rating.vsTop} <span class="muted">vs #1</span>${p.rating.vsWaiver == null ? '' : ` · ${p.rating.vsWaiver} <span class="muted">vs waivers</span>`}</span>` : '');
+        ? `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span><span class="muted" title="Counts ${Math.round((p.valueFactor ?? 1) * 100)}% of projected points">${esc(p.projRole || (p.projStarter ? 'Starter' : 'Bench'))}</span> · ${fmt(p.projPPG)}/wk · <span title="Projected rating: 0 = replacement level, 100 = top projected at the position">${p.projRating ?? '—'} <span class="muted">rating</span></span></span></li>`
+        : `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span>${fmt(p.startedPts)} started · ${p.actualPPG == null ? '—' : fmt(p.actualPPG)}/wk <span class="${p.actualPPG != null && p.actualPPG >= p.projPPG ? 'pos' : 'neg'}">(proj ${fmt(p.projPPG)})</span>${sinceTag(p)}</span></li>`;
+      const sinceTag = (p) => (p.ratingSince ? ` · <span title="Since the trade: ${fmt(p.ratingSince.ppg)}/wk over ${p.ratingSince.games} games. vs #1 ${p.ratingSince.vsTop}${p.ratingSince.vsWaiver == null ? '' : `, vs waivers ${p.ratingSince.vsWaiver}`}${p.startShare != null ? `. Started ${Math.round(p.startShare * 100)}% of weeks here` : ''}">${p.ratingSince.vsWaiver ?? p.ratingSince.vsTop} <span class="muted">rating</span></span>` : '');
       const sideHtml = (s, tr) => {
         const d = s.tradeDay, f = s.soFar;
         const needPos = d.posChanges.filter((p) => d.needs.includes(p.pos) || p.beforeRank !== p.afterRank);
@@ -358,14 +358,15 @@
               <dt>Team needs</dt><dd>${d.needs.length ? d.needs.map((x) => (d.filled.includes(x) ? `<span class="pos">${esc(x)} ✓</span>` : esc(x))).join(', ') : 'None'}</dd>
               ${needPos.length ? `<dt>Position rank</dt><dd>${needPos.map((p) => `${esc(p.pos)} #${p.beforeRank} → <span class="${p.afterRank < p.beforeRank ? 'pos' : p.afterRank > p.beforeRank ? 'neg' : ''}">#${p.afterRank}</span>`).join(' · ')}</dd>` : ''}
               <dt>Projected lineup</dt><dd>${fmt(d.lineupBefore)} → ${fmt(d.lineupAfter)}/wk (${signed(d.lineupGain)})</dd>
-              <dt>Projected value</dt><dd>${signed(d.projValueNet)} pts over ${d.weeksLeft} wks</dd>
-              ${s.ratings ? `<dt>Player rating</dt><dd>${s.ratings.receivedVsTop} in vs ${s.ratings.sentVsTop} out <span class="muted">(vs #1)</span>${D.ratingBaselines?.positions.some((b) => b.waiver) ? ` · ${s.ratings.receivedVsWaiver} in vs ${s.ratings.sentVsWaiver} out <span class="muted">(vs waivers)</span>` : ''}</dd>` : ''}
+              <dt>Projected rating</dt><dd>${d.ratingIn} in vs ${d.ratingOut} out (${signed(d.ratingNet, 0)})</dd>
             </dl>
           </div>
           <div class="phase">
             <div class="phase-head"><span>${f.weeksPlayed ? `How it's played out (through week ${f.throughWeek})` : 'How it\'s played out'}</span>${scoreBadge(f.score, f.grade)}</div>
             ${f.weeksPlayed ? `<div class="mini">Incoming players</div><ul>${s.received.map((p) => playerRow(p, 'real')).join('') || '<li class="muted">Nothing</li>'}</ul>
+            <div class="mini">Outgoing players</div><ul>${s.sent.map((p) => playerRow(p, 'real')).join('') || '<li class="muted">Nothing</li>'}</ul>
             <dl class="facts">
+              <dt>Rating since trade</dt><dd>${f.ratingIn} in vs ${f.ratingOut} out (${signed(f.ratingNet, 0)})</dd>
               <dt>Started points</dt><dd>${fmt(f.receivedStarted)} in vs ${fmt(f.sentStarted)} out (${signed(f.net)})</dd>
               <dt>All points</dt><dd>${fmt(f.receivedTotal)} in vs ${fmt(f.sentTotal)} out</dd>
             </dl>` : '<p class="muted">No games played since the trade yet.</p>'}
@@ -380,8 +381,10 @@
       return `${src && src !== 'activity feed' && src !== 'accepted proposals' ? '<p class="warn">Some trades were pieced together from weekly roster changes because ESPN didn\'t send their details, so players can be missing or mixed up. Adding your espn_s2 and SWID cookies under <b>Private league?</b> may let the site fetch the exact trades.</p>' : ''}
       <p class="explain">Every trade gets two scores out of 100, where 50 is an even trade.</p>
       <ul class="explain notes">
-        <li><b>At the trade</b> uses ESPN's player projections from the week of the trade. Half the score is player value: each player's projected points for the rest of the season, counted by his role. Players who'd start count 100%. Bench players count by where they rank among that team's backups at the same position: top backup 35%, 2nd backup 15%, anyone deeper 5%, because backups only score when a starter is on bye or hurt. Incoming players are judged on their new team's roster; outgoing players on the roster they left. The other half is what the trade does to each team's projected starting lineup, so a 3-for-1 that adds bench players helps less than one that fills a weak spot. <b>Team needs</b> are starting positions where the team ranked in the bottom third of the league before the trade.</li>
-        <li><b>How it's played out</b> compares the points the incoming players scored in that team's starting lineup with what the outgoing players scored for their new team, through the latest week.</li>
+        <li><b>At the trade</b> only uses what was known that week: projected points, squad needs and how much each player matters at his position.
+          Half the score is <b>projected rating</b>. Each player's projected points per week (70% ESPN's projection for that week, 30% his season projection) are placed between replacement level (0, about what's on waivers) and the top projected player at his position (100). That rating is weighted by his role: a starter counts 100%; a bench player counts by where he ranks among that team's backups at his position (top backup 35%, 2nd 15%, deeper 5%). Incoming players are judged on their new roster, outgoing ones on the roster they left.
+          The other half is <b>squad needs</b>: how much the trade changes the team's best projected starting lineup, in points per week. <b>Team needs</b> are starting positions where the team ranked in the bottom third of the league before the trade.</li>
+        <li><b>How it's played out</b> uses only what happened from the trade week through the latest week. Half the score is <b>rating since the trade</b>: each player's average per game since the trade (byes skipped), placed between the best player on waivers now (0) and the #1 at his position over the same weeks (100). Incoming players count by how often this team started them; outgoing players by the role they had here before the trade. The other half is <b>started points</b>: points the incoming players scored in this team's starting lineup minus what the outgoing players scored in their new team's lineup, per week.</li>
       </ul>
       <h3>Trade rankings by manager</h3>
       ${table([
