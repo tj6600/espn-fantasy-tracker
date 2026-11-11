@@ -63,3 +63,14 @@ The site is one small Node server, so any Node host works. With [Render](https:/
 4. Deploy. Render redeploys automatically whenever the GitHub repo changes.
 
 Visitors can still load any other league by pasting their own cookies under **Private league?**. Signing out of espn.com makes your saved cookies stop working; paste new ones into Render if that happens.
+
+
+## Connect ESPN browser extension
+
+The `extension` folder is a small Chrome/Edge extension that fills a visitor's ESPN sign-in into the site, so they don't need developer tools.
+
+- **Try it yourself:** go to `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and pick the `extension` folder.
+- **Use it:** sign in at espn.com, open the stats site, click the extension's icon, then **Connect ESPN**, then load the league.
+- **Share it with others:** publish it on the Chrome Web Store (one-time $5 developer fee): zip the contents of the `extension` folder and upload it at the Chrome Web Store Developer Dashboard. The store asks for a short privacy note; the extension only reads the espn_s2 and SWID cookies and puts them in the page you're on.
+
+The extension doesn't send cookies anywhere itself. The site sends them to its own server only when a league is loaded, and the server doesn't save them.

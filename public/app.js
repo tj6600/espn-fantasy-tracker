@@ -26,7 +26,11 @@
   }).catch(() => {});
   $('#espnS2').value = store.get('espnS2') || '';
   $('#swid').value = store.get('swid') || '';
-  if ($('#espnS2').value) $('.private').open = true;
+  const showConnected = () => { $('#espnBadge').hidden = !($('#espnS2').value && $('#swid').value); };
+  showConnected();
+  ['#espnS2', '#swid'].forEach((sel) => $(sel).addEventListener('input', showConnected));
+  // The Connect ESPN extension fills the fields and fires this
+  window.addEventListener('espn-connected', () => { showConnected(); $('.private').open = false; });
 
   function defaultSeason() {
     const d = new Date();
@@ -419,7 +423,7 @@
           <span>Projected winner: <b>${tr.projectedWinner ? tname(tr.projectedWinner) : 'Even'}</b> · Winning so far: <b>${tr.winnerSoFar ? tname(tr.winnerSoFar) : 'Even'}</b>${tr.verdict ? ` · <span class="${tr.verdict === 'Upset' ? 'neg' : 'pos'}">${tr.verdict}</span>` : ''}</span></div>
         <div class="trade-sides">${tr.sides.map((s) => sideHtml(s, tr)).join('')}</div></div>`).join('');
       const src = D.league.tradeDebug?.source;
-      return `${src && src !== 'activity feed' && src !== 'accepted proposals' ? '<p class="warn">Some trades were pieced together from weekly roster changes because ESPN didn\'t send their details, so players can be missing or mixed up. Adding your espn_s2 and SWID cookies under <b>Private league?</b> may let the site fetch the exact trades.</p>' : ''}
+      return `${src && src !== 'activity feed' && src !== 'accepted proposals' ? '<p class="warn">Some trades were pieced together from weekly roster changes because ESPN didn\'t send their details, so players can be missing or mixed up. Use <b>Connect ESPN</b> at the top so the site can read the exact trades.</p>' : ''}
       <p class="explain">Every trade gets two scores out of 100, where 50 is an even trade.</p>
       <ul class="explain notes">
         <li><b>At the trade</b> only uses what was known that week: projected points, squad needs and how much each player matters at his position.

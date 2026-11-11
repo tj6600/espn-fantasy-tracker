@@ -17,8 +17,9 @@
         <button type="submit" class="primary">Load league</button>
         <button type="button" id="demo" class="ghost">Try the demo</button>
         <details class="private">
-          <summary>Private league?</summary>
-          <p>Private leagues need two cookies from espn.com. Sign in, open your browser's developer tools, go to Application (Chrome) or Storage (Firefox) &rarr; Cookies &rarr; espn.com, and copy <code>espn_s2</code> and <code>SWID</code>. They stay in this browser and are only sent to your own server.</p>
+          <summary>Private league or want exact trades? Connect ESPN <span id="espnBadge" class="badge" hidden>Connected</span></summary>
+          <p>ESPN only shows private leagues and the exact trade history to signed-in members. <b>Easiest:</b> install the <i>Connect ESPN</i> browser extension, sign in at espn.com, come back here and click the extension's button. It fills in the two fields below for you.</p>
+          <p><b>Or by hand:</b> on espn.com open developer tools (Ctrl+Shift+I, or Cmd+Option+I on Mac), go to Application &rarr; Cookies &rarr; espn.com, and copy <code>espn_s2</code> and <code>SWID</code>. They stay in this browser and are only sent to this site's server when you load a league. Treat them like a password.</p>
           <label>espn_s2<input id="espnS2" placeholder="AEB..."></label>
           <label>SWID<input id="swid" placeholder="{XXXXXXXX-XXXX-...}"></label>
         </details>

@@ -116,3 +116,6 @@ ul.explain.notes { padding-left: 18px; }
 
 .more { margin: 14px 0; }
 .more summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+
+#espnBadge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--good); color: #fff; vertical-align: 1px; }
+#espnBadge[hidden] { display: none; }
