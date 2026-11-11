@@ -62,6 +62,18 @@
     }
   }
 
+  function ratingsHtml() {
+    const R = D.ratingBaselines;
+    if (!R || !R.positions.length) return '';
+    return `<h3>Player ratings</h3>
+      <p class="explain">Each player in a trade gets two ratings from his season average per game (bye weeks skipped). <b>vs #1</b> is his average ÷ the #1 player at his position × 100. <b>vs waivers</b> measures him between the best player on waivers right now (0) and the #1 (100), so a player you could replace for free rates 0 or below. Trade totals count players below waiver level as 0. These are shown for reference; they don't change the trade grades. The #1 and best waiver player must have played at least ${R.minGames} games.</p>
+      ${table([
+        { label: 'Pos', cls: 'l', v: (r) => r.pos },
+        { label: '#1 player', cls: 'l', v: (r) => r.top?.name || '', h: (r) => (r.top ? `${esc(r.top.name)} <span class="muted">${fmt(r.top.ppg)}/wk</span>` : '—') },
+        { label: 'Best on waivers', cls: 'l', v: (r) => r.waiver?.name || '', h: (r) => (r.waiver ? `${esc(r.waiver.name)} <span class="muted">${fmt(r.waiver.ppg)}/wk</span>` : '—') },
+      ], R.positions)}`;
+  }
+
   function offersHtml() {
     const O = D.tradeOffers;
     if (!O || !O.league.offers) return '';
@@ -330,8 +342,9 @@
       if (!T.trades.length) return '<p class="explain">No trades were made in this league this season.</p>';
       const scoreBadge = (score, g) => (score == null ? '<span class="badge grade-C">—</span>' : `<span class="badge grade-${g === 'A+' ? 'Aplus' : esc(g)}">${score} ${esc(g)}</span>`);
       const playerRow = (p, mode) => mode === 'day'
-        ? `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span><span class="muted" title="Counts ${Math.round((p.valueFactor ?? 1) * 100)}% of projected points">${esc(p.projRole || (p.projStarter ? 'Starter' : 'Bench'))}</span> · ${fmt(p.projPPG)}/wk</span></li>`
+        ? `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span><span class="muted" title="Counts ${Math.round((p.valueFactor ?? 1) * 100)}% of projected points">${esc(p.projRole || (p.projStarter ? 'Starter' : 'Bench'))}</span> · ${fmt(p.projPPG)}/wk${ratingTag(p)}</span></li>`
         : `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span>${fmt(p.startedPts)} started · ${p.actualPPG == null ? '—' : fmt(p.actualPPG)}/wk <span class="${p.actualPPG != null && p.actualPPG >= p.projPPG ? 'pos' : 'neg'}">(proj ${fmt(p.projPPG)})</span></span></li>`;
+      const ratingTag = (p) => (p.rating ? ` · <span class="rating" title="Season avg ${fmt(p.rating.ppg)}/wk over ${p.rating.games} games. vs #1: compared with the best player at the position. vs waivers: 0 = no better than the best free agent, 100 = as good as the #1.">${p.rating.vsTop} <span class="muted">vs #1</span>${p.rating.vsWaiver == null ? '' : ` · ${p.rating.vsWaiver} <span class="muted">vs waivers</span>`}</span>` : '');
       const sideHtml = (s, tr) => {
         const d = s.tradeDay, f = s.soFar;
         const needPos = d.posChanges.filter((p) => d.needs.includes(p.pos) || p.beforeRank !== p.afterRank);
@@ -346,6 +359,7 @@
               ${needPos.length ? `<dt>Position rank</dt><dd>${needPos.map((p) => `${esc(p.pos)} #${p.beforeRank} → <span class="${p.afterRank < p.beforeRank ? 'pos' : p.afterRank > p.beforeRank ? 'neg' : ''}">#${p.afterRank}</span>`).join(' · ')}</dd>` : ''}
               <dt>Projected lineup</dt><dd>${fmt(d.lineupBefore)} → ${fmt(d.lineupAfter)}/wk (${signed(d.lineupGain)})</dd>
               <dt>Projected value</dt><dd>${signed(d.projValueNet)} pts over ${d.weeksLeft} wks</dd>
+              ${s.ratings ? `<dt>Player rating</dt><dd>${s.ratings.receivedVsTop} in vs ${s.ratings.sentVsTop} out <span class="muted">(vs #1)</span>${D.ratingBaselines?.positions.some((b) => b.waiver) ? ` · ${s.ratings.receivedVsWaiver} in vs ${s.ratings.sentVsWaiver} out <span class="muted">(vs waivers)</span>` : ''}</dd>` : ''}
             </dl>
           </div>
           <div class="phase">
@@ -379,6 +393,7 @@
         { label: 'Won-Lost', v: (r) => r.won - r.lost, h: (r) => rec(r.won, r.lost) },
         { label: 'Net started pts', v: (r) => r.net, h: (r) => signed(r.net) },
       ], T.managers, { sort: 0, dir: 'asc' })}
+      ${ratingsHtml()}
       ${offersHtml()}
       <h3>Every trade, newest first</h3>${tradeHtml}`;
     },

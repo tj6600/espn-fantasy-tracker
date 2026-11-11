@@ -43,6 +43,8 @@ const { computeAll } = require('../lib/stats');
   if (raw.activity[0]) console.log('sample:', JSON.stringify((raw.activity[0].messages || []).slice(0, 2).map((m) => ({ messageTypeId: m.messageTypeId, from: m.from, to: m.to, for: m.for, hasTarget: !!m.targetId }))));
   console.log('\n== NFL bye weeks ==');
   console.log(raw.meta.diag.byes);
+  console.log('\n== Waiver pool (free agents loaded per position) ==');
+  console.log(raw.meta.diag.waivers);
   console.log('\n== Player game logs ==');
   for (const line of raw.meta.diag.playercard) console.log(line);
 
