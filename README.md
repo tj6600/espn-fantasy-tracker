@@ -1,0 +1,51 @@
+# Fantasy League Stats (ESPN fantasy football)
+
+Enter an ESPN league ID and season, and get:
+
+| Tab | What it shows |
+| --- | --- |
+| Manager stats | Record, points for/against, high/low, consistency, max possible points, lineup %, close games, blowouts, streaks, adds and trades |
+| True ranks | All-play record (every team vs every team every week), expected wins, luck, record vs the weekly median, power rank |
+| Schedule | Hardest to easiest schedules, plus a grid of every team's record on every other team's schedule |
+| Positional ranks | Starter points by position (QB, RB, WR, TE, D/ST, K) ranked across the league |
+| Trades | Every trade graded by started points after the deal, and managers ranked by trading |
+| Drafted team | Each team's record if it kept only its drafted players, plus draft steals, busts and the full board |
+| Starters vs bench | Starter and bench points, points left on the bench, games lost to lineup choices |
+| Team analysis | One team at a time: summary, MVP, best pick and pickup, weekly score chart, position ranks, game log |
+
+## Run it
+
+Needs [Node.js](https://nodejs.org) 18 or newer. There are no packages to install.
+
+```bash
+cd espn-fantasy-tracker
+npm start            # or: node server.js
+```
+
+Open http://localhost:3000, type your league ID and season, and click **Load league**. Click **Try the demo** to see a sample league.
+
+Your league ID is the number after `leagueId=` in your ESPN league URL. You can paste the whole URL into the box.
+
+### Private leagues
+
+Either make the league viewable to the public (League Manager → Basic Settings), or open **Private league?** and paste your `espn_s2` and `SWID` cookies from espn.com.
+
+## How it works
+
+* `server.js` serves the page and a small API. ESPN won't answer requests made directly from a browser, so the server fetches the data.
+* `lib/espn.js` calls ESPN's unofficial API: league settings, teams, schedule and draft, then each week's box scores and transactions, then game logs for every drafted or traded player.
+* `lib/stats.js` computes everything. Records and ranks use regular-season games only.
+* `lib/mock.js` builds the demo league in ESPN's exact data format.
+* `npm test` runs sanity checks on the math.
+
+Results are cached for 10 minutes per league. Seasons 2018 and later are supported.
+
+## Troubleshooting
+
+If trades, waiver claims or player game logs don't show up, run:
+
+```bash
+npm run diagnose -- <leagueId> <season>
+```
+
+It prints what ESPN returned (transaction types, which data requests worked) without any cookies or personal info, so it's safe to share. For a private league, set `ESPN_S2` and `SWID` environment variables first.

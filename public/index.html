@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fantasy League Stats</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>Fantasy League Stats</h1>
+      <p class="sub">Enter an ESPN fantasy football league ID to see true ranks, schedule luck, trade grades, draft re-runs and more.</p>
+      <form id="form" class="form" autocomplete="off">
+        <label>League ID<input id="leagueId" inputmode="numeric" placeholder="e.g. 12345678" required></label>
+        <label>Season<input id="year" type="number" min="2018" max="2100"></label>
+        <button type="submit" class="primary">Load league</button>
+        <button type="button" id="demo" class="ghost">Try the demo</button>
+        <details class="private">
+          <summary>Private league?</summary>
+          <p>Private leagues need two cookies from espn.com. Sign in, open your browser's developer tools, go to Application (Chrome) or Storage (Firefox) &rarr; Cookies &rarr; espn.com, and copy <code>espn_s2</code> and <code>SWID</code>. They stay in this browser and are only sent to your own server.</p>
+          <label>espn_s2<input id="espnS2" placeholder="AEB..."></label>
+          <label>SWID<input id="swid" placeholder="{XXXXXXXX-XXXX-...}"></label>
+        </details>
+      </form>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="status" class="status" hidden></div>
+    <section id="results" hidden>
+      <div id="leagueHead" class="league-head"></div>
+      <nav id="tabs" class="tabs" role="tablist"></nav>
+      <div id="panel" class="panel"></div>
+    </section>
+  </main>
+
+  <footer class="wrap foot">Uses ESPN's unofficial fantasy API. Not affiliated with ESPN.</footer>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+node_modules/
+trade-debug.json
+.espn-auth.json
+.env
+*.zip
