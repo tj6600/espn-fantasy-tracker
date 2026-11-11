@@ -173,6 +173,9 @@
   function table(cols, rows, opts = {}) {
     const id = `t${Math.random().toString(36).slice(2, 8)}`;
     const state = { col: opts.sort ?? null, dir: opts.dir || 'desc' };
+    // On phones each row becomes a card: the team (or first) column is the card's title
+    // and every other column is a "label: value" line. A dropdown replaces header sorting.
+    const titleIdx = Math.max(0, cols.findIndex((c) => c.cls === 'team'));
     const html = () => {
       let r = [...rows];
       if (state.col != null) {
@@ -183,18 +186,28 @@
           return state.dir === 'asc' ? cmp : -cmp;
         });
       }
-      return `<table><thead><tr>${cols.map((c, i) => `<th data-i="${i}" class="${c.cls || ''} ${c.nosort ? 'nosort' : ''}" ${state.col === i ? `data-dir="${state.dir}"` : ''} ${c.title ? `title="${esc(c.title)}"` : ''}>${esc(c.label)}</th>`).join('')}</tr></thead>
-        <tbody>${r.map((row) => `<tr>${cols.map((c) => `<td class="${c.cls || ''}" ${c.style ? `style="${c.style(row)}"` : ''}>${c.h ? c.h(row) : esc(c.v(row))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+      const sortable = cols.map((c, i) => [c, i]).filter(([c]) => !c.nosort);
+      const mSort = sortable.length > 1 ? `<div class="m-sort"><label>Sort by <select data-role="sort">${sortable.map(([c, i]) => `<option value="${i}" ${state.col === i ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
+        <button type="button" class="ghost small" data-role="dir">${state.dir === 'asc' ? 'Low → high' : 'High → low'}</button></div>` : '';
+      return `${mSort}<table class="cards"><thead><tr>${cols.map((c, i) => `<th data-i="${i}" class="${c.cls || ''} ${c.nosort ? 'nosort' : ''}" ${state.col === i ? `data-dir="${state.dir}"` : ''} ${c.title ? `title="${esc(c.title)}"` : ''}>${esc(c.label)}</th>`).join('')}</tr></thead>
+        <tbody>${r.map((row) => `<tr>${cols.map((c, i) => `<td class="${c.cls || ''}${i === titleIdx ? ' card-title' : ''}" data-label="${esc(c.label)}" ${c.style ? `style="${c.style(row)}"` : ''}>${c.h ? c.h(row) : esc(c.v(row))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     };
     queueMicrotask(() => {
       const el = document.getElementById(id);
       if (!el) return;
       el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-role="dir"]')) { state.dir = state.dir === 'desc' ? 'asc' : 'desc'; if (state.col == null) state.col = cols.findIndex((c) => !c.nosort); el.innerHTML = html(); return; }
         const th = e.target.closest('th');
         if (!th || th.classList.contains('nosort')) return;
         const i = Number(th.dataset.i);
         if (state.col === i) state.dir = state.dir === 'desc' ? 'asc' : 'desc';
         else { state.col = i; state.dir = cols[i].asc ? 'asc' : 'desc'; }
+        el.innerHTML = html();
+      });
+      el.addEventListener('change', (e) => {
+        if (!e.target.matches('[data-role="sort"]')) return;
+        const i = Number(e.target.value);
+        state.col = i; state.dir = cols[i].asc ? 'asc' : 'desc';
         el.innerHTML = html();
       });
     });
