@@ -32,6 +32,70 @@
   // The Connect ESPN extension fills the fields and fires this
   window.addEventListener('espn-connected', () => { showConnected(); $('.private').open = false; });
 
+  // ---------- Connect my phone ----------
+  // This computer gets a one-time code from the server; the phone opens a link with it
+  // (in the # part, so it never reaches server logs) and swaps it for the sign-in.
+  let phoneTimer = null;
+  $('#phoneBtn').addEventListener('click', async () => {
+    const panel = $('#phonePanel');
+    panel.hidden = false;
+    clearInterval(phoneTimer);
+    const espnS2 = $('#espnS2').value.trim(), swid = $('#swid').value.trim();
+    if (!espnS2 || !swid) { panel.innerHTML = '<p class="warn">Connect ESPN on this computer first (extension or the two fields above).</p>'; return; }
+    panel.textContent = 'Making a code…';
+    try {
+      const res = await fetch('/api/handoff', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ espnS2, swid }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not make a code');
+      const link = `${location.origin}/#connect=${data.token}`;
+      panel.innerHTML = `<div id="qr" class="qr"></div>
+        <div><p>Scan with your phone's camera, or open this link on your phone:</p>
+        <p><a href="${esc(link)}" class="link">${esc(link)}</a></p>
+        <p class="muted">Works once. Expires in <span id="phoneLeft"></span>.</p></div>`;
+      drawQr($('#qr'), link);
+      let left = data.expiresInSec;
+      const tick = () => {
+        if (left <= 0) { clearInterval(phoneTimer); panel.innerHTML = '<p class="muted">That code expired. Click <b>Connect my phone</b> for a new one.</p>'; return; }
+        $('#phoneLeft').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+        left--;
+      };
+      tick(); phoneTimer = setInterval(tick, 1000);
+    } catch (err) {
+      panel.innerHTML = `<p class="warn">${esc(err.message)}</p>`;
+    }
+  });
+  function drawQr(el, text) {
+    // QR code generator by Kazuhiko Arase (MIT), bundled in /vendor
+    const draw = () => {
+      try { const q = window.qrcode(0, 'M'); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); } catch { el.remove(); }
+    };
+    if (window.qrcode) return draw();
+    const sc = document.createElement('script');
+    sc.src = '/vendor/qrcode.js';
+    sc.onload = draw;
+    sc.onerror = () => el.remove(); // the link still works without the picture
+    document.head.appendChild(sc);
+  }
+  // On the phone: swap the code in the link for the sign-in
+  (async () => {
+    const m = location.hash.match(/connect=([\w-]+)/);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    const st = $('#status');
+    st.hidden = false; st.className = 'status'; st.textContent = 'Connecting this phone to ESPN…';
+    try {
+      const res = await fetch('/api/handoff/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: m[1] }) });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not connect');
+      $('#espnS2').value = data.espnS2; $('#swid').value = data.swid;
+      store.set('espnS2', data.espnS2); store.set('swid', data.swid);
+      showConnected();
+      st.textContent = 'This phone is connected to ESPN. Enter your league ID and load it.';
+    } catch (err) {
+      st.className = 'status error'; st.textContent = err.message;
+    }
+  })();
+
   function defaultSeason() {
     const d = new Date();
     return d.getMonth() < 7 ? d.getFullYear() - 1 : d.getFullYear(); // before August, show last season

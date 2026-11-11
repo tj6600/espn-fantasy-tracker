@@ -119,3 +119,11 @@ ul.explain.notes { padding-left: 18px; }
 
 #espnBadge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--good); color: #fff; vertical-align: 1px; }
 #espnBadge[hidden] { display: none; }
+
+.phone { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.phone .muted { font-size: 13px; }
+.phone-panel { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.phone-panel[hidden] { display: none; }
+.phone-panel .qr { background: #fff; padding: 8px; border-radius: 6px; line-height: 0; width: 180px; height: 180px; }
+.phone-panel .qr svg { width: 100%; height: 100%; }
+.phone-panel .link { word-break: break-all; }

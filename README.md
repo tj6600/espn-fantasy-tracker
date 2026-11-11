@@ -74,3 +74,8 @@ The `extension` folder is a small Chrome/Edge extension that fills a visitor's E
 - **Share it with others:** publish it on the Chrome Web Store (one-time $5 developer fee): zip the contents of the `extension` folder and upload it at the Chrome Web Store Developer Dashboard. The store asks for a short privacy note; the extension only reads the espn_s2 and SWID cookies and puts them in the page you're on.
 
 The extension doesn't send cookies anywhere itself. The site sends them to its own server only when a league is loaded, and the server doesn't save them.
+
+
+## Connect my phone
+
+Phones can't run browser extensions. After connecting ESPN on a computer, click **Connect my phone** (under the Connect ESPN section) and scan the QR code. The phone's browser gets the same sign-in. The code works once and expires after 5 minutes; it's kept only in the server's memory.

@@ -22,6 +22,11 @@
           <p><b>Or by hand:</b> on espn.com open developer tools (Ctrl+Shift+I, or Cmd+Option+I on Mac), go to Application &rarr; Cookies &rarr; espn.com, and copy <code>espn_s2</code> and <code>SWID</code>. They stay in this browser and are only sent to this site's server when you load a league. Treat them like a password.</p>
           <label>espn_s2<input id="espnS2" placeholder="AEB..."></label>
           <label>SWID<input id="swid" placeholder="{XXXXXXXX-XXXX-...}"></label>
+          <div class="phone">
+            <button type="button" id="phoneBtn" class="ghost">Connect my phone</button>
+            <span class="muted">Phones can't use the extension. Connect on this computer, then scan the code with your phone.</span>
+            <div id="phonePanel" class="phone-panel" hidden></div>
+          </div>
         </details>
       </form>
     </div>

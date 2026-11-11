@@ -2,7 +2,10 @@
 // Zero-dependency web server: serves the page in /public and a JSON API.
 //   POST /api/league  { leagueId, year, espnS2?, swid? }  -> computed stats
 //   GET  /api/demo                                       -> stats for a sample league
+//   POST /api/handoff        { espnS2, swid } -> { token }  one-time code for "Connect my phone"
+//   POST /api/handoff/claim  { token }        -> { espnS2, swid } (once, within 5 minutes)
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { fetchLeague } = require('./lib/espn');
@@ -28,6 +31,13 @@ function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
+// "Connect my phone": a signed-in computer hands its ESPN sign-in to a phone through a
+// random one-time code. Codes live only in memory, work once, and expire in 5 minutes.
+const HANDOFF_MS = 5 * 60 * 1000;
+const handoffs = new Map();
+function sweepHandoffs() { const now = Date.now(); for (const [k, v] of handoffs) if (v.expires < now) handoffs.delete(k); }
+const sameSite = (req) => { const o = req.headers.origin; if (!o) return true; try { return new URL(o).host === req.headers.host; } catch { return false; } };
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
@@ -42,6 +52,26 @@ let demoCache = null;
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
+    if (url.pathname === '/api/handoff' && req.method === 'POST') {
+      if (!sameSite(req)) return send(res, 403, { error: 'Not allowed' });
+      const body = await readBody(req);
+      const espnS2 = String(body.espnS2 || '').trim(), swid = String(body.swid || '').trim();
+      if (!espnS2 || !swid) return send(res, 400, { error: 'Connect ESPN on this device first.' });
+      sweepHandoffs();
+      if (handoffs.size > 500) return send(res, 429, { error: 'Too many open codes, try again in a few minutes.' });
+      const token = crypto.randomBytes(18).toString('base64url');
+      handoffs.set(token, { espnS2, swid, expires: Date.now() + HANDOFF_MS });
+      return send(res, 200, { token, expiresInSec: HANDOFF_MS / 1000 });
+    }
+    if (url.pathname === '/api/handoff/claim' && req.method === 'POST') {
+      if (!sameSite(req)) return send(res, 403, { error: 'Not allowed' });
+      const body = await readBody(req);
+      sweepHandoffs();
+      const h = handoffs.get(String(body.token || ''));
+      if (!h) return send(res, 404, { error: 'This code expired or was already used. Make a new one on your computer.' });
+      handoffs.delete(String(body.token));
+      return send(res, 200, { espnS2: h.espnS2, swid: h.swid });
+    }
     if (url.pathname === '/api/config') {
       // Lets the page open straight to the home league
       return send(res, 200, { homeLeagues: [...HOME_LEAGUES] });
