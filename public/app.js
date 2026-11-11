@@ -148,7 +148,7 @@
   // ---------- render ----------
   const TABS = [
     ['managers', 'Manager stats'], ['true', 'True ranks'], ['schedule', 'Schedule'], ['positions', 'Positional ranks'],
-    ['trades', 'Trades'], ['draft', 'Drafted team'], ['bench', 'Starters vs bench'], ['team', 'Team analysis'],
+    ['trades', 'Trades'], ['waivers', 'Waivers'], ['draft', 'Drafted team'], ['bench', 'Starters vs bench'], ['team', 'Team analysis'],
   ];
 
   function render() {
@@ -228,7 +228,16 @@
         { label: 'Trades', v: (r) => r.trades ?? -1, h: (r) => r.trades ?? '—' },
         { label: 'Finish', asc: true, v: (r) => r.finalRank || 99, h: (r) => r.finalRank || '—' },
       ], rows, { sort: 1 })}
-      <h3>Waiver pickups vs drops</h3>
+      <p class="explain">Pickups, drops and waiver claims are on the <b>Waivers</b> tab.</p>`;
+    },
+
+    waivers() {
+      const W = D.waivers;
+      const adds = W.flatMap((w) => w.addList.map((a) => ({ ...a, teamId: w.teamId })));
+      const drops = W.flatMap((w) => w.dropList.map((d) => ({ ...d, teamId: w.teamId })));
+      const player = (r) => `${esc(r.name)} <span class="muted">${esc(r.pos)}</span>`;
+      const avgCell = (avg, games) => (avg == null ? '—' : `${fmt(avg)} <span class="muted">(${games})</span>`);
+      return `<h3>By team</h3>
       <p class="explain"><b>Pickup pts</b> are points scored in your starting lineup by players you added, while you had them. <b>Drops started elsewhere</b> are points your dropped players later scored in other teams' starting lineups. <b>Waiver net</b> is the difference. <b>Dropped pts after</b> is everything your dropped players scored afterward, rostered or not. <b>Claims</b> are waiver claims only (instant free-agent pickups don't count); a lost claim either went to a team with higher priority or a bigger bid, or failed for another reason like a full roster.</p>
       ${table([
         teamCol(),
@@ -260,7 +269,35 @@
           { label: 'Went to', cls: 'l', v: (r) => teamOf[r.wonBy]?.name || '', h: (r) => (r.wonBy != null ? tname(r.wonBy) : '—') },
           ...(hasBids ? [{ label: 'Your bid', v: (r) => r.bid ?? -1, h: (r) => (r.bid == null ? '—' : `$${r.bid}`) }, { label: 'Winning bid', v: (r) => r.winningBid ?? -1, h: (r) => (r.winningBid == null ? '—' : `$${r.winningBid}`) }] : []),
         ], lostRows, { sort: 0, dir: 'asc' })}</details>`;
-      })()}`;
+      })()}
+      <h3>Every pickup</h3>
+      <p class="explain">What each added player did while on the team that picked him up. <b>Avg/wk</b> counts games he played while on that team, byes skipped (games in brackets). <b>Started pts</b> only counts weeks he was in the starting lineup.</p>
+      ${adds.length ? table([
+        { label: 'Week', asc: true, v: (r) => r.week },
+        teamCol(),
+        { label: 'Player', cls: 'l', v: (r) => r.name, h: player },
+        { label: 'How', cls: 'l', v: (r) => r.how, h: (r) => `${esc(r.how)}${r.bid != null ? ` <span class="muted">$${r.bid}</span>` : ''}` },
+        { label: 'Dropped', cls: 'l', v: (r) => r.swappedFor?.name || '', h: (r) => (r.swappedFor ? player(r.swappedFor) : '—') },
+        { label: 'Wks on team', v: (r) => r.weeksOnTeam },
+        { label: 'Starts', v: (r) => r.starts },
+        { label: 'Started pts', v: (r) => r.startedPts, h: (r) => fmt(r.startedPts) },
+        { label: 'Avg/wk', v: (r) => r.avg ?? -1, h: (r) => avgCell(r.avg, r.games) },
+        { label: 'Total pts', v: (r) => r.totalPts, h: (r) => fmt(r.totalPts) },
+        { label: 'Status', cls: 'l', v: (r) => r.droppedWeek ?? 99, h: (r) => (r.droppedWeek != null ? `Dropped wk ${r.droppedWeek}` : 'Still on team') },
+      ], adds, { sort: 7 }) : '<p class="muted">No pickups yet.</p>'}
+      <h3>Every drop</h3>
+      <p class="explain">How each dropped player did before and after. <b>Avg before</b> is his average this season up to the drop; <b>Avg after</b> is from the week after the drop on (byes skipped, games in brackets). <b>Started elsewhere</b> is what he scored in other teams' starting lineups after the drop.</p>
+      ${drops.length ? table([
+        { label: 'Week', asc: true, v: (r) => r.week },
+        teamCol(),
+        { label: 'Player', cls: 'l', v: (r) => r.name, h: player },
+        { label: 'Added', cls: 'l', v: (r) => r.swappedFor?.name || '', h: (r) => (r.swappedFor ? player(r.swappedFor) : '—') },
+        { label: 'Avg before', v: (r) => r.avgBefore ?? -1, h: (r) => avgCell(r.avgBefore, r.gamesBefore) },
+        { label: 'Avg after', v: (r) => r.avgAfter ?? -1, h: (r) => avgCell(r.avgAfter, r.gamesAfter) },
+        { label: 'Pts after', v: (r) => r.ptsAfter, h: (r) => fmt(r.ptsAfter) },
+        { label: 'Started elsewhere', v: (r) => r.startedElsewhere, h: (r) => fmt(r.startedElsewhere) },
+        { label: 'Picked up by', cls: 'l', v: (r) => teamOf[r.pickedUpBy]?.name || '', h: (r) => (r.pickedUpBy != null ? `${tname(r.pickedUpBy)} <span class="muted">wk ${r.pickedUpWeek}</span>` : r.readdedWeek != null ? `Re-added wk ${r.readdedWeek}` : 'Nobody') },
+      ], drops, { sort: 6 }) : '<p class="muted">No drops yet.</p>'}`;
     },
 
     true() {
