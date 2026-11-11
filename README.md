@@ -49,3 +49,17 @@ npm run diagnose -- <leagueId> <season>
 ```
 
 It prints what ESPN returned (transaction types, which data requests worked) without any cookies or personal info, so it's safe to share. For a private league, set `ESPN_S2` and `SWID` environment variables first.
+
+
+## Putting it online
+
+The site is one small Node server, so any Node host works. With [Render](https://render.com) (free tier):
+
+1. Sign in to Render with GitHub and create a **Web Service** from this repository.
+2. Build command: `npm install` (or leave empty). Start command: `npm start`.
+3. Under **Environment**, add these secret values:
+   - `ESPN_S2` and `SWID`: your ESPN cookies, so your league's trades load in full for every visitor. They stay on the server and are never sent to the page.
+   - `HOME_LEAGUES`: your league ID (comma-separate several). Your cookies are only used for these leagues.
+4. Deploy. Render redeploys automatically whenever the GitHub repo changes.
+
+Visitors can still load any other league by pasting their own cookies under **Private league?**. Signing out of espn.com makes your saved cookies stop working; paste new ones into Render if that happens.

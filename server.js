@@ -12,6 +12,13 @@ const { demoLeague } = require('./lib/mock');
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const CACHE_MS = 10 * 60 * 1000;
+
+// Hosting: the site owner's ESPN sign-in can be kept in the host's secret settings
+// (environment variables ESPN_S2 and SWID). It's only used for the league IDs listed
+// in HOME_LEAGUES (comma-separated), so nobody can use the owner's account to read
+// other leagues. Visitors can still paste their own cookies for any league.
+const HOME_LEAGUES = new Set(String(process.env.HOME_LEAGUES || '').split(',').map((x) => x.trim()).filter(Boolean));
+const OWNER_AUTH = process.env.ESPN_S2 && process.env.SWID ? { espnS2: process.env.ESPN_S2, swid: process.env.SWID } : null;
 const cache = new Map();
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
@@ -35,6 +42,10 @@ let demoCache = null;
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
+    if (url.pathname === '/api/config') {
+      // Lets the page open straight to the home league
+      return send(res, 200, { homeLeagues: [...HOME_LEAGUES] });
+    }
     if (url.pathname === '/api/demo') {
       demoCache = demoCache || computeAll(demoLeague());
       return send(res, 200, demoCache);
@@ -45,6 +56,7 @@ const server = http.createServer(async (req, res) => {
       const year = Number(body.year) || new Date().getFullYear();
       if (!/^\d{1,12}$/.test(leagueId)) return send(res, 400, { error: 'League ID should be the number after leagueId= in your ESPN league URL.' });
       if (year < 2018) return send(res, 400, { error: 'ESPN only serves this level of detail for 2018 and later seasons.' });
+      if (!(body.espnS2 && body.swid) && OWNER_AUTH && HOME_LEAGUES.has(leagueId)) { body.espnS2 = OWNER_AUTH.espnS2; body.swid = OWNER_AUTH.swid; }
       const key = `${leagueId}:${year}:${body.espnS2 ? 'auth' : 'public'}`;
       const hit = cache.get(key);
       if (hit && Date.now() - hit.at < CACHE_MS && !body.refresh) return send(res, 200, hit.data);

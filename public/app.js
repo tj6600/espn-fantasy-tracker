@@ -20,6 +20,10 @@
   const params = new URLSearchParams(location.search);
   $('#year').value = params.get('year') || store.get('year') || defaultSeason();
   $('#leagueId').value = params.get('leagueId') || store.get('leagueId') || '';
+  // On a hosted site with a home league, fill it in when nothing else is set
+  fetch('/api/config').then((r) => r.json()).then((c) => {
+    if (!$('#leagueId').value && c.homeLeagues?.length) $('#leagueId').value = c.homeLeagues[0];
+  }).catch(() => {});
   $('#espnS2').value = store.get('espnS2') || '';
   $('#swid').value = store.get('swid') || '';
   if ($('#espnS2').value) $('.private').open = true;
