@@ -15,6 +15,7 @@
   let teamOf = {};
   let tab = store.get('tab') || 'managers';
   let selectedTeam = null;
+  let tradeView = store.get('tradeView') || 'history';
 
   // ---------- form ----------
   const params = new URLSearchParams(location.search);
@@ -124,6 +125,7 @@
       D = data;
       teamOf = Object.fromEntries(D.teams.map((t) => [t.id, t]));
       selectedTeam = D.teams[0]?.id;
+      ideasCache = null; Object.assign(deal, { a: null, b: null, aSends: [], bSends: [] });
       st.hidden = true;
       render();
     } catch (err) {
@@ -254,6 +256,7 @@
     }
     $('#panel').innerHTML = VIEWS[tab]();
     if (tab === 'team') wireTeamSelect();
+    if (tab === 'trades') wireTrades();
   }
 
   const VIEWS = {
@@ -460,67 +463,11 @@
     },
 
     trades() {
-      const T = D.trades;
-      if (!T.trades.length) return '<p class="explain">No trades were made in this league this season.</p>';
-      const scoreBadge = (score, g) => (score == null ? '<span class="badge grade-C">—</span>' : `<span class="badge grade-${g === 'A+' ? 'Aplus' : esc(g)}">${score} ${esc(g)}</span>`);
-      const playerRow = (p, mode) => mode === 'day'
-        ? `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span><span class="muted" title="Counts ${Math.round((p.valueFactor ?? 1) * 100)}% of projected points">${esc(p.projRole || (p.projStarter ? 'Starter' : 'Bench'))}</span> · ${fmt(p.projPPG)}/wk · <span title="Projected rating: 0 = replacement level, 100 = top projected at the position">${p.projRating ?? '—'} <span class="muted">rating</span></span></span></li>`
-        : `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span>${fmt(p.startedPts)} started · ${p.actualPPG == null ? '—' : fmt(p.actualPPG)}/wk <span class="${p.actualPPG != null && p.actualPPG >= p.projPPG ? 'pos' : 'neg'}">(proj ${fmt(p.projPPG)})</span>${sinceTag(p)}</span></li>`;
-      const sinceTag = (p) => (p.ratingSince ? ` · <span title="Since the trade: ${fmt(p.ratingSince.ppg)}/wk over ${p.ratingSince.games} games. vs #1 ${p.ratingSince.vsTop}${p.ratingSince.vsWaiver == null ? '' : `, vs waivers ${p.ratingSince.vsWaiver}`}${p.startShare != null ? `. Started ${Math.round(p.startShare * 100)}% of weeks here` : ''}">${p.ratingSince.vsWaiver ?? p.ratingSince.vsTop} <span class="muted">rating</span></span>` : '');
-      const sideHtml = (s, tr) => {
-        const d = s.tradeDay, f = s.soFar;
-        const needPos = d.posChanges.filter((p) => d.needs.includes(p.pos) || p.beforeRank !== p.afterRank);
-        return `<div class="trade-side">
-          <h4>${tname(s.teamId)}</h4>
-          <div class="phase">
-            <div class="phase-head"><span>At the trade (week ${tr.week})</span>${scoreBadge(d.score, d.grade)}</div>
-            <div class="mini">Gets</div><ul>${s.received.map((p) => playerRow(p, 'day')).join('') || '<li class="muted">Nothing</li>'}</ul>
-            <div class="mini">Gives</div><ul>${s.sent.map((p) => playerRow(p, 'day')).join('') || '<li class="muted">Nothing</li>'}</ul>
-            <dl class="facts">
-              <dt>Team needs</dt><dd>${d.needs.length ? d.needs.map((x) => (d.filled.includes(x) ? `<span class="pos">${esc(x)} ✓</span>` : esc(x))).join(', ') : 'None'}</dd>
-              ${needPos.length ? `<dt>Position rank</dt><dd>${needPos.map((p) => `${esc(p.pos)} #${p.beforeRank} → <span class="${p.afterRank < p.beforeRank ? 'pos' : p.afterRank > p.beforeRank ? 'neg' : ''}">#${p.afterRank}</span>`).join(' · ')}</dd>` : ''}
-              <dt>Projected lineup</dt><dd>${fmt(d.lineupBefore)} → ${fmt(d.lineupAfter)}/wk (${signed(d.lineupGain)})</dd>
-              <dt>Projected rating</dt><dd>${d.ratingIn} in vs ${d.ratingOut} out (${signed(d.ratingNet, 0)})</dd>
-            </dl>
-          </div>
-          <div class="phase">
-            <div class="phase-head"><span>${f.weeksPlayed ? `How it's played out (through week ${f.throughWeek})` : 'How it\'s played out'}</span>${scoreBadge(f.score, f.grade)}</div>
-            ${f.weeksPlayed ? `<div class="mini">Incoming players</div><ul>${s.received.map((p) => playerRow(p, 'real')).join('') || '<li class="muted">Nothing</li>'}</ul>
-            <div class="mini">Outgoing players</div><ul>${s.sent.map((p) => playerRow(p, 'real')).join('') || '<li class="muted">Nothing</li>'}</ul>
-            <dl class="facts">
-              <dt>Rating since trade</dt><dd>${f.ratingIn} in vs ${f.ratingOut} out (${signed(f.ratingNet, 0)})</dd>
-              <dt>Started points</dt><dd>${fmt(f.receivedStarted)} in vs ${fmt(f.sentStarted)} out (${signed(f.net)})</dd>
-              <dt>All points</dt><dd>${fmt(f.receivedTotal)} in vs ${fmt(f.sentTotal)} out</dd>
-            </dl>` : '<p class="muted">No games played since the trade yet.</p>'}
-          </div>
-        </div>`;
-      };
-      const tradeHtml = T.trades.map((tr) => `<div class="trade">
-        <div class="trade-head"><span><b>Week ${tr.week}</b>${tr.date ? ` · ${new Date(tr.date).toLocaleDateString()}` : ''}</span>
-          <span>Projected winner: <b>${tr.projectedWinner ? tname(tr.projectedWinner) : 'Even'}</b> · Winning so far: <b>${tr.winnerSoFar ? tname(tr.winnerSoFar) : 'Even'}</b>${tr.verdict ? ` · <span class="${tr.verdict === 'Upset' ? 'neg' : 'pos'}">${tr.verdict}</span>` : ''}</span></div>
-        <div class="trade-sides">${tr.sides.map((s) => sideHtml(s, tr)).join('')}</div></div>`).join('');
-      const src = D.league.tradeDebug?.source;
-      return `${src && src !== 'activity feed' && src !== 'accepted proposals' ? '<p class="warn">Some trades were pieced together from weekly roster changes because ESPN didn\'t send their details, so players can be missing or mixed up. Use <b>Connect ESPN</b> at the top so the site can read the exact trades.</p>' : ''}
-      <p class="explain">Every trade gets two scores out of 100, where 50 is an even trade.</p>
-      <ul class="explain notes">
-        <li><b>At the trade</b> only uses what was known that week: projected points, squad needs and how much each player matters at his position.
-          Half the score is <b>projected rating</b>. Each player's projected points per week (70% ESPN's projection for that week, 30% his season projection) are placed between replacement level (0, about what's on waivers) and the top projected player at his position (100). That rating is weighted by his role: a starter counts 100%; a bench player counts by where he ranks among that team's backups at his position (top backup 35%, 2nd 15%, deeper 5%). Incoming players are judged on their new roster, outgoing ones on the roster they left.
-          The other half is <b>squad needs</b>: how much the trade changes the team's best projected starting lineup, in points per week. <b>Team needs</b> are starting positions where the team ranked in the bottom third of the league before the trade.</li>
-        <li><b>How it's played out</b> uses only what happened from the trade week through the latest week. Half the score is <b>rating since the trade</b>: each player's average per game since the trade (byes skipped), placed between the best player on waivers now (0) and the #1 at his position over the same weeks (100). Incoming players count by how often this team started them; outgoing players by the role they had here before the trade. The other half is <b>started points</b>: points the incoming players scored in this team's starting lineup minus what the outgoing players scored in their new team's lineup, per week.</li>
-      </ul>
-      <h3>Trade rankings by manager</h3>
-      ${table([
-        { label: 'Rank', asc: true, v: (r) => r.rank },
-        teamCol(),
-        { label: 'Trades', v: (r) => r.trades },
-        { label: 'At trade (avg)', v: (r) => r.projScore ?? -1, h: (r) => (r.trades ? scoreBadge(r.projScore, r.projGrade) : '—') },
-        { label: 'So far (avg)', v: (r) => r.score ?? -1, h: (r) => (r.trades ? scoreBadge(r.score, r.grade) : '—') },
-        { label: 'Won-Lost', v: (r) => r.won - r.lost, h: (r) => rec(r.won, r.lost) },
-        { label: 'Net started pts', v: (r) => r.net, h: (r) => signed(r.net) },
-      ], T.managers, { sort: 0, dir: 'asc' })}
-      ${ratingsHtml()}
-      ${offersHtml()}
-      <h3>Every trade, newest first</h3>${tradeHtml}`;
+      const views = [['history', 'Past trades'], ['build', 'Build a trade'], ['ideas', 'Trade ideas']];
+      if (!D.tradeMarket) tradeView = 'history';
+      const nav = D.tradeMarket ? `<div class="seg" role="tablist">${views.map(([k, label]) => `<button type="button" data-tv="${k}" aria-selected="${k === tradeView}">${label}</button>`).join('')}</div>` : '';
+      const body = tradeView === 'build' ? builderHtml() : tradeView === 'ideas' ? ideasShellHtml() : pastTradesHtml();
+      return `${nav}<div id="tradeBody">${body}</div>`;
     },
 
     draft() {
@@ -646,6 +593,243 @@
         { label: 'League median', v: (r) => medianOf(r.period), h: (r) => fmt(medianOf(r.period)) },
       ], A.weekly, { sort: 0, dir: 'asc' })}`;
   }
+  const scoreBadge = (score, g) => (score == null ? '<span class="badge grade-C">—</span>' : `<span class="badge grade-${g === 'A+' ? 'Aplus' : esc(g)}">${score} ${esc(g)}</span>`);
+  function pastTradesHtml() {
+    const T = D.trades;
+    if (!T.trades.length) return `<p class="explain">No trades were made in this league this season.</p>${offersHtml()}`;
+    const playerRow = (p, mode) => mode === 'day'
+      ? `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span><span class="muted" title="Counts ${Math.round((p.valueFactor ?? 1) * 100)}% of projected points">${esc(p.projRole || (p.projStarter ? 'Starter' : 'Bench'))}</span> · ${fmt(p.projPPG)}/wk · <span title="Projected rating: 0 = replacement level, 100 = top projected at the position">${p.projRating ?? '—'} <span class="muted">rating</span></span></span></li>`
+      : `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span>${fmt(p.startedPts)} started · ${p.actualPPG == null ? '—' : fmt(p.actualPPG)}/wk <span class="${p.actualPPG != null && p.actualPPG >= p.projPPG ? 'pos' : 'neg'}">(proj ${fmt(p.projPPG)})</span>${sinceTag(p)}</span></li>`;
+    const sinceTag = (p) => (p.ratingSince ? ` · <span title="Since the trade: ${fmt(p.ratingSince.ppg)}/wk over ${p.ratingSince.games} games. vs #1 ${p.ratingSince.vsTop}${p.ratingSince.vsWaiver == null ? '' : `, vs waivers ${p.ratingSince.vsWaiver}`}${p.startShare != null ? `. Started ${Math.round(p.startShare * 100)}% of weeks here` : ''}">${p.ratingSince.vsWaiver ?? p.ratingSince.vsTop} <span class="muted">rating</span></span>` : '');
+    const sideHtml = (s, tr) => {
+      const d = s.tradeDay, f = s.soFar;
+      const needPos = d.posChanges.filter((p) => d.needs.includes(p.pos) || p.beforeRank !== p.afterRank);
+      return `<div class="trade-side">
+        <h4>${tname(s.teamId)}</h4>
+        <div class="phase">
+          <div class="phase-head"><span>At the trade (week ${tr.week})</span>${scoreBadge(d.score, d.grade)}</div>
+          <div class="mini">Gets</div><ul>${s.received.map((p) => playerRow(p, 'day')).join('') || '<li class="muted">Nothing</li>'}</ul>
+          <div class="mini">Gives</div><ul>${s.sent.map((p) => playerRow(p, 'day')).join('') || '<li class="muted">Nothing</li>'}</ul>
+          <dl class="facts">
+            <dt>Team needs</dt><dd>${d.needs.length ? d.needs.map((x) => (d.filled.includes(x) ? `<span class="pos">${esc(x)} ✓</span>` : esc(x))).join(', ') : 'None'}</dd>
+            ${needPos.length ? `<dt>Position rank</dt><dd>${needPos.map((p) => `${esc(p.pos)} #${p.beforeRank} → <span class="${p.afterRank < p.beforeRank ? 'pos' : p.afterRank > p.beforeRank ? 'neg' : ''}">#${p.afterRank}</span>`).join(' · ')}</dd>` : ''}
+            <dt>Projected lineup</dt><dd>${fmt(d.lineupBefore)} → ${fmt(d.lineupAfter)}/wk (${signed(d.lineupGain)})</dd>
+            <dt>Projected rating</dt><dd>${d.ratingIn} in vs ${d.ratingOut} out (${signed(d.ratingNet, 0)})</dd>
+          </dl>
+        </div>
+        <div class="phase">
+          <div class="phase-head"><span>${f.weeksPlayed ? `How it's played out (through week ${f.throughWeek})` : 'How it\'s played out'}</span>${scoreBadge(f.score, f.grade)}</div>
+          ${f.weeksPlayed ? `<div class="mini">Incoming players</div><ul>${s.received.map((p) => playerRow(p, 'real')).join('') || '<li class="muted">Nothing</li>'}</ul>
+          <div class="mini">Outgoing players</div><ul>${s.sent.map((p) => playerRow(p, 'real')).join('') || '<li class="muted">Nothing</li>'}</ul>
+          <dl class="facts">
+            <dt>Rating since trade</dt><dd>${f.ratingIn} in vs ${f.ratingOut} out (${signed(f.ratingNet, 0)})</dd>
+            <dt>Started points</dt><dd>${fmt(f.receivedStarted)} in vs ${fmt(f.sentStarted)} out (${signed(f.net)})</dd>
+            <dt>All points</dt><dd>${fmt(f.receivedTotal)} in vs ${fmt(f.sentTotal)} out</dd>
+          </dl>` : '<p class="muted">No games played since the trade yet.</p>'}
+        </div>
+      </div>`;
+    };
+    const tradeHtml = T.trades.map((tr) => `<div class="trade">
+      <div class="trade-head"><span><b>Week ${tr.week}</b>${tr.date ? ` · ${new Date(tr.date).toLocaleDateString()}` : ''}</span>
+        <span>Projected winner: <b>${tr.projectedWinner ? tname(tr.projectedWinner) : 'Even'}</b> · Winning so far: <b>${tr.winnerSoFar ? tname(tr.winnerSoFar) : 'Even'}</b>${tr.verdict ? ` · <span class="${tr.verdict === 'Upset' ? 'neg' : 'pos'}">${tr.verdict}</span>` : ''}</span></div>
+      <div class="trade-sides">${tr.sides.map((s) => sideHtml(s, tr)).join('')}</div></div>`).join('');
+    const src = D.league.tradeDebug?.source;
+    return `${src && src !== 'activity feed' && src !== 'accepted proposals' ? '<p class="warn">Some trades were pieced together from weekly roster changes because ESPN didn\'t send their details, so players can be missing or mixed up. Use <b>Connect ESPN</b> at the top so the site can read the exact trades.</p>' : ''}
+    <p class="explain">Every trade gets two scores out of 100, where 50 is an even trade.</p>
+    <ul class="explain notes">
+      <li><b>At the trade</b> only uses what was known that week: projected points, squad needs and how much each player matters at his position.
+        Half the score is <b>projected rating</b>. Each player's projected points per week (70% ESPN's projection for that week, 30% his season projection) are placed between replacement level (0, about what's on waivers) and the top projected player at his position (100). That rating is weighted by his role: a starter counts 100%; a bench player counts by where he ranks among that team's backups at his position (top backup 35%, 2nd 15%, deeper 5%). Incoming players are judged on their new roster, outgoing ones on the roster they left.
+        The other half is <b>squad needs</b>: how much the trade changes the team's best projected starting lineup, in points per week. <b>Team needs</b> are starting positions where the team ranked in the bottom third of the league before the trade.</li>
+      <li><b>How it's played out</b> uses only what happened from the trade week through the latest week. Half the score is <b>rating since the trade</b>: each player's average per game since the trade (byes skipped), placed between the best player on waivers now (0) and the #1 at his position over the same weeks (100). Incoming players count by how often this team started them; outgoing players by the role they had here before the trade. The other half is <b>started points</b>: points the incoming players scored in this team's starting lineup minus what the outgoing players scored in their new team's lineup, per week.</li>
+    </ul>
+    <h3>Trade rankings by manager</h3>
+    ${table([
+      { label: 'Rank', asc: true, v: (r) => r.rank },
+      teamCol(),
+      { label: 'Trades', v: (r) => r.trades },
+      { label: 'At trade (avg)', v: (r) => r.projScore ?? -1, h: (r) => (r.trades ? scoreBadge(r.projScore, r.projGrade) : '—') },
+      { label: 'So far (avg)', v: (r) => r.score ?? -1, h: (r) => (r.trades ? scoreBadge(r.score, r.grade) : '—') },
+      { label: 'Won-Lost', v: (r) => r.won - r.lost, h: (r) => rec(r.won, r.lost) },
+      { label: 'Net started pts', v: (r) => r.net, h: (r) => signed(r.net) },
+    ], T.managers, { sort: 0, dir: 'asc' })}
+    ${ratingsHtml()}
+    ${offersHtml()}
+    <h3>Every trade, newest first</h3>${tradeHtml}`;
+  }
+
+  // ---------- Trade builder and trade ideas ----------
+  // Uses lib/trade-eval.js (served as /trade-eval.js), the same code the server uses.
+  const TE = () => window.TradeEval;
+  const myKey = () => `myTeam:${D.league.id}:${D.league.year}`;
+  const getMyTeam = () => {
+    const v = Number(store.get(myKey()));
+    return teamOf[v] ? v : D.teams[0]?.id;
+  };
+  const setMyTeam = (id) => { store.set(myKey(), String(id)); };
+  const deal = { a: null, b: null, aSends: [], bSends: [] };
+  let ideasCache = null; // { teamId, result }
+  const teamOpts = (sel, skip) => D.teams.filter((t) => t.id !== skip).map((t) => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)} (${esc(t.owner)})</option>`).join('');
+  const ratingSpan = (r) => `<span title="Projected rating: 0 = replacement level, 100 = top projected at the position">${r ?? '—'} <span class="muted">rating</span></span>`;
+
+  function marketNote() {
+    const M = D.tradeMarket;
+    return M.seasonOver
+      ? `<p class="warn">This season is over, so these values use the final week's projections. They show how teams would have valued the deal, not what it's worth now.</p>`
+      : `<p class="explain">Values use current rosters and projections for week ${M.sp}, with ${M.weeksLeft} week${M.weeksLeft === 1 ? '' : 's'} left in the season.</p>`;
+  }
+  const howValued = `<details class="more"><summary>How a trade is valued</summary><ul class="explain notes">
+    <li>Each team gets its own score out of 100, where 50 means the trade doesn't change that team. This is the same <b>At the trade</b> score used for past trades, so a team that needs a position values a player more than a team that's deep there.</li>
+    <li>Half the score is <b>projected rating</b>: each player's projected points per week (70% this week's ESPN projection, 30% his season projection) placed between replacement level (0) and the top projected player at his position (100). Below replacement counts as 0. That rating is weighted by the player's role on the team: a starter counts 100%; a bench player counts by where he ranks among that team's backups at his position (top backup 35%, 2nd 15%, deeper 5%). Incoming players are judged on their new roster, outgoing ones on the roster they leave.</li>
+    <li>The other half is <b>squad needs</b>: how much the trade changes the team's best projected starting lineup, in points per week.</li>
+    <li>If a team takes in more players than it sends and goes over the roster limit, it drops its lowest-projected bench players. Those count as players going out.</li>
+    <li><b>Win-win</b> means both teams score over 52. <b>Fair</b> means the scores are within 10 points of each other.</li></ul></details>`;
+
+  function builderHtml() {
+    if (!TE()) return '<p class="explain">Loading the trade builder…</p>';
+    const M = D.tradeMarket;
+    if (deal.a == null || !teamOf[deal.a]) deal.a = getMyTeam();
+    if (deal.b == null || deal.b === deal.a || !teamOf[deal.b]) deal.b = D.teams.find((t) => t.id !== deal.a)?.id;
+    const rosterList = (tid, side) => {
+      const T = M.teams.find((t) => t.id === tid);
+      const chosen = side === 'a' ? deal.aSends : deal.bSends;
+      const ids = [...T.roster].sort((x, y) => POS_RANK(M.players[x].pos) - POS_RANK(M.players[y].pos) || M.players[y].proj - M.players[x].proj);
+      return `<ul class="pick-list">${ids.map((pid) => {
+        const p = M.players[pid];
+        const ir = (T.ir || []).includes(pid);
+        return `<li><label><input type="checkbox" data-side="${side}" value="${pid}" ${chosen.includes(pid) ? 'checked' : ''}>
+          <span class="pn">${esc(p.name)} <span class="muted">${esc(p.pos)}${ir ? ' · IR' : ''}</span></span>
+          <span class="pv">${fmt(p.proj)}/wk · ${ratingSpan(p.rating)}</span></label></li>`;
+      }).join('')}</ul>`;
+    };
+    return `${marketNote()}
+      <p class="explain">Pick players from each team to see what the trade is worth to both sides.</p>
+      <div class="builder">
+        <div class="pick-col">
+          <label class="pick-head">Your team <select id="tbA">${teamOpts(deal.a)}</select></label>
+          <div class="mini">Sends</div>${rosterList(deal.a, 'a')}
+        </div>
+        <div class="pick-col">
+          <label class="pick-head">Trade with <select id="tbB">${teamOpts(deal.b, deal.a)}</select></label>
+          <div class="mini">Sends</div>${rosterList(deal.b, 'b')}
+        </div>
+      </div>
+      <div id="tbResult">${dealResultHtml()}</div>
+      ${howValued}`;
+  }
+  const POS_RANK = (pos) => { const i = ['QB', 'RB', 'WR', 'TE', 'D/ST', 'K'].indexOf(pos); return i < 0 ? 99 : i; };
+
+  function dealResultHtml() {
+    if (!deal.aSends.length && !deal.bSends.length) return '<p class="muted">Check at least one player to see the trade.</p>';
+    const ev = TE().evaluateTrade(D.tradeMarket, { teamA: deal.a, teamB: deal.b, aSends: deal.aSends, bSends: deal.bSends });
+    return tradeEvalHtml(ev);
+  }
+
+  function verdictText(ev) {
+    const [A, B] = ev.sides;
+    if (ev.verdict === 'Win-win') return `<span class="pos">Win-win</span>: both teams come out ahead.`;
+    if (ev.verdict === 'Fair') return `<b>Fair</b>: both teams value it about the same (${A.score} vs ${B.score}).`;
+    return `<span class="neg">Lopsided</span>: favors <b>${tname(ev.favors)}</b> (${A.score} vs ${B.score}).`;
+  }
+
+  function tradeEvalHtml(ev) {
+    const pRow = (p) => `<li><span>${esc(p.name)} <span class="muted">${esc(p.pos)}</span></span><span><span class="muted" title="Counts ${Math.round(p.valueFactor * 100)}% of his rating">${esc(p.role)}</span> · ${fmt(p.projPPG)}/wk · ${ratingSpan(p.projRating)} · <span title="Value to this team: rating × role">${p.value} <span class="muted">value</span></span></span></li>`;
+    const side = (s) => {
+      const moved = s.posChanges.filter((p) => s.needs.includes(p.pos) || p.beforeRank !== p.afterRank);
+      return `<div class="trade-side">
+        <h4>${tname(s.teamId)} ${scoreBadge(s.score, s.grade)}</h4>
+        <div class="mini">Gets</div><ul>${s.received.map(pRow).join('') || '<li class="muted">Nothing</li>'}</ul>
+        <div class="mini">Gives</div><ul>${s.sent.map(pRow).join('') || '<li class="muted">Nothing</li>'}</ul>
+        ${s.dropped.length ? `<div class="mini">Would have to drop</div><ul>${s.dropped.map(pRow).join('')}</ul>` : ''}
+        <dl class="facts">
+          <dt>Value</dt><dd>${s.valueIn} in vs ${s.valueOut} out (${signed(s.valueNet, 0)})</dd>
+          <dt>Projected lineup</dt><dd>${fmt(s.lineupBefore)} → ${fmt(s.lineupAfter)}/wk (${signed(s.lineupGain)})${D.tradeMarket.weeksLeft > 1 ? ` · ${signed(s.lineupGainROS)} rest of season` : ''}</dd>
+          <dt>Team needs</dt><dd>${s.needs.length ? s.needs.map((x) => (s.filled.includes(x) ? `<span class="pos">${esc(x)} ✓</span>` : esc(x))).join(', ') : 'None'}</dd>
+          ${moved.length ? `<dt>Position rank</dt><dd>${moved.map((p) => `${esc(p.pos)} #${p.beforeRank} → <span class="${p.afterRank < p.beforeRank ? 'pos' : p.afterRank > p.beforeRank ? 'neg' : ''}">#${p.afterRank}</span>`).join(' · ')}</dd>` : ''}
+          ${s.hurt.length ? `<dt>Opens a hole</dt><dd class="neg">${s.hurt.map(esc).join(', ')}</dd>` : ''}
+        </dl>
+      </div>`;
+    };
+    return `<div class="trade"><div class="trade-head"><span>${verdictText(ev)}</span></div>
+      <div class="trade-sides">${ev.sides.map(side).join('')}</div></div>`;
+  }
+
+  function ideasShellHtml() {
+    if (!TE()) return '<p class="explain">Loading trade ideas…</p>';
+    const me = getMyTeam();
+    return `${marketNote()}
+      <div class="select-row"><label for="tiTeam"><b>Your team</b></label><select id="tiTeam">${teamOpts(me)}</select></div>
+      <p class="explain">Deals of up to two players a side with every other team, valued for both teams the same way as the trade builder. Kickers and defenses are left out.</p>
+      <div id="tiBody">${ideasCache?.teamId === me ? ideasListHtml(ideasCache.result) : '<p class="muted">Looking for trades…</p>'}</div>
+      ${howValued}`;
+  }
+
+  function ideasListHtml(R) {
+    const M = D.tradeMarket;
+    const names = (ids) => ids.map((pid) => `${esc(M.players[pid].name)} <span class="muted">${esc(M.players[pid].pos)}</span>`).join(', ');
+    const row = (ev, i, list) => {
+      const [A, B] = ev.sides;
+      return `<li class="idea">
+        <div class="idea-head"><b>${tname(ev.teamB)}</b><span>You ${scoreBadge(A.score, A.grade)} · Them ${scoreBadge(B.score, B.grade)}</span></div>
+        <div><span class="muted">You give</span> ${names(ev.aSends)}</div>
+        <div><span class="muted">You get</span> ${names(ev.bSends)}</div>
+        <div class="muted small">Your lineup ${signed(A.lineupGain)}/wk · theirs ${signed(B.lineupGain)}/wk${A.dropped.length ? ` · you'd drop ${names(A.dropped.map((p) => p.playerId))}` : ''}${B.dropped.length ? ` · they'd drop ${names(B.dropped.map((p) => p.playerId))}` : ''}</div>
+        <button type="button" class="ghost small" data-open="${list}:${i}">Open in trade builder</button>
+      </li>`;
+    };
+    const section = (title, help, list, key) => `<h3>${title}</h3><p class="explain">${help}</p>${list.length ? `<ul class="ideas">${list.map((ev, i) => row(ev, i, key)).join('')}</ul>` : '<p class="muted">None found.</p>'}`;
+    return section('Good for both teams', 'Both teams come out ahead, so these are the easiest to get accepted. Best first by the lower of the two scores.', R.winWin, 'winWin')
+      + section('Best for you', 'The trades that help you most where the other team still sees it as about even (45 or better).', R.forYou, 'forYou');
+  }
+
+  function loadTradeEval(cb) {
+    if (window.TradeEval) return cb();
+    if (document.getElementById('tradeEvalJs')) return;
+    const sc = document.createElement('script');
+    sc.id = 'tradeEvalJs';
+    sc.src = '/trade-eval.js';
+    sc.onload = cb;
+    sc.onerror = () => { const el = $('#tradeBody'); if (el) el.innerHTML = '<p class="warn">Could not load the trade builder. Try reloading the page.</p>'; };
+    document.head.appendChild(sc);
+  }
+
+  function wireTrades() {
+    const panel = $('#panel');
+    panel.querySelectorAll('[data-tv]').forEach((b) => b.addEventListener('click', () => { tradeView = b.dataset.tv; store.set('tradeView', tradeView); render(); }));
+    if (tradeView === 'history') return;
+    if (!TE()) { loadTradeEval(() => { if (tab === 'trades') render(); }); return; }
+    if (tradeView === 'build') {
+      const refreshResult = () => { $('#tbResult').innerHTML = dealResultHtml(); };
+      $('#tbA').addEventListener('change', (e) => { deal.a = Number(e.target.value); setMyTeam(deal.a); deal.aSends = []; deal.bSends = []; if (deal.b === deal.a) deal.b = null; render(); });
+      $('#tbB').addEventListener('change', (e) => { deal.b = Number(e.target.value); deal.bSends = []; render(); });
+      panel.querySelectorAll('.pick-list input').forEach((cb) => cb.addEventListener('change', () => {
+        const list = cb.dataset.side === 'a' ? deal.aSends : deal.bSends;
+        const pid = Number(cb.value);
+        const i = list.indexOf(pid);
+        if (cb.checked && i < 0) list.push(pid);
+        if (!cb.checked && i >= 0) list.splice(i, 1);
+        refreshResult();
+      }));
+    }
+    if (tradeView === 'ideas') {
+      const me = getMyTeam();
+      $('#tiTeam').addEventListener('change', (e) => { setMyTeam(Number(e.target.value)); render(); });
+      const show = () => {
+        const body = $('#tiBody'); if (!body) return;
+        body.innerHTML = ideasListHtml(ideasCache.result);
+        body.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
+          const [list, i] = b.dataset.open.split(':');
+          const ev = ideasCache.result[list][Number(i)];
+          Object.assign(deal, { a: ev.teamA, b: ev.teamB, aSends: [...ev.aSends], bSends: [...ev.bSends] });
+          tradeView = 'build'; store.set('tradeView', tradeView); render();
+          $('#tbResult')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }));
+      };
+      if (ideasCache?.teamId === me) show();
+      // Let the "Looking…" message paint before the search runs
+      else setTimeout(() => { ideasCache = { teamId: me, result: TE().suggestTrades(D.tradeMarket, me) }; show(); }, 30);
+    }
+  }
+
   const r2 = (x) => Math.round(x * 100) / 100;
   const medianOf = (p) => D.weeklyMedians.find((m) => m.period === p)?.median;
 

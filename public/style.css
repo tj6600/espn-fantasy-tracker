@@ -145,3 +145,29 @@ ul.explain.notes { padding-left: 18px; }
 }
 
 button.small { padding: 4px 10px; font-size: 13px; }
+
+/* Trades: past trades / build a trade / trade ideas */
+.seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 3px; margin: 14px 0 4px; background: var(--surface-2); border-radius: 10px; }
+.seg button { border: 0; background: none; color: var(--muted); padding: 6px 12px; border-radius: 8px; }
+.seg button[aria-selected="true"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+.builder { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin: 10px 0; }
+.pick-col { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; min-width: 0; }
+.pick-head { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.pick-head select { width: 100%; }
+.pick-list { list-style: none; padding: 0; margin: 4px 0 0; font-size: 14px; }
+.pick-list li { border-bottom: 1px solid var(--border); }
+.pick-list li:last-child { border-bottom: 0; }
+.pick-list label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
+.pick-list input { flex: 0 0 auto; width: 16px; height: 16px; accent-color: var(--accent); }
+.pick-list .pn { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-list .pv { flex: 0 0 auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pick-list li:has(input:checked) { background: rgba(var(--heat-good), .08); }
+.ideas { list-style: none; padding: 0; margin: 6px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+.idea { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; font-size: 14px; display: flex; flex-direction: column; gap: 3px; }
+.idea-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
+.idea button { align-self: flex-start; margin-top: 6px; }
+.small { font-size: 13px; }
+@media (max-width: 640px) {
+  .trade-side li { flex-wrap: wrap; gap: 0 10px; }
+  .trade-side li span:last-child { font-size: 13px; }
+}

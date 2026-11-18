@@ -44,3 +44,28 @@ console.log('All checks passed');
   }
   console.log('Trade checks passed');
 }
+// Trade builder and trade ideas
+{
+  const { evaluateTrade, suggestTrades } = require('../lib/trade-eval');
+  const o = computeAll(demoLeague({ seed: 3 }));
+  const M = JSON.parse(JSON.stringify(o.tradeMarket)); // what the browser gets
+  assert(M.teams.length === o.teams.length && M.rosterLimit > 0);
+  const [A, B] = M.teams;
+  // Nothing traded: both teams unchanged at 50
+  const none = evaluateTrade(M, { teamA: A.id, teamB: B.id, aSends: [], bSends: [] });
+  assert.deepStrictEqual(none.sides.map((s) => s.score), [50, 50]);
+  // A straight swap mirrors: what one side gets, the other gives
+  const ev = evaluateTrade(M, { teamA: A.id, teamB: B.id, aSends: [A.roster[0]], bSends: [B.roster[0]] });
+  assert.strictEqual(ev.sides[0].received[0].playerId, B.roster[0]);
+  assert.strictEqual(ev.sides[1].received[0].playerId, A.roster[0]);
+  for (const s of ev.sides) assert(s.score >= 0 && s.score <= 100 && s.posChanges.length);
+  // 2-for-1 pushes the receiving team over the roster limit, so it drops someone
+  const two = evaluateTrade(M, { teamA: A.id, teamB: B.id, aSends: A.roster.slice(0, 2), bSends: [B.roster[0]] });
+  assert.strictEqual(two.sides[1].dropped.length, B.roster.length + 1 - M.rosterLimit);
+  // Trade ideas: win-win ideas really help both teams
+  const ideas = suggestTrades(M, A.id);
+  assert(ideas.considered > 0);
+  for (const t of ideas.winWin) assert(t.sides[0].score > 52 && t.sides[1].score > 52);
+  for (const t of ideas.forYou) assert(t.sides[0].score > 55 && t.sides[1].score >= 45);
+  console.log(`Trade builder checks passed (${ideas.winWin.length} win-win, ${ideas.forYou.length} for you)`);
+}
