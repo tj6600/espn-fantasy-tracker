@@ -1,0 +1,26 @@
+{
+  "name": "league-stats-mobile",
+  "version": "1.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "@preeternal/react-native-cookie-manager": "^7.0.0",
+    "expo": "~58.0.26",
+    "expo-constants": "~58.0.16",
+    "expo-dev-client": "~58.0.21",
+    "expo-secure-store": "~58.0.3",
+    "expo-status-bar": "~58.0.5",
+    "expo-system-ui": "~58.0.7",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-webview": "14.0.1"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "build:android": "eas build --profile development --platform android",
+    "build:ios": "eas build --profile development --platform ios"
+  },
+  "private": true
+}
