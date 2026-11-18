@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "League Stats",
+    "slug": "espn-fantasy-tracker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tj6600.leaguestats"
+    },
+    "android": {
+      "package": "com.tj6600.leaguestats",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "plugins": ["expo-secure-store", "expo-dev-client"],
+    "extra": {
+      "siteUrl": "https://espn-fantasy-tracker.onrender.com"
+    }
+  }
+}

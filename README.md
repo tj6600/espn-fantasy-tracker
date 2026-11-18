@@ -79,3 +79,8 @@ The extension doesn't send cookies anywhere itself. The site sends them to its o
 ## Connect my phone
 
 Phones can't run browser extensions. After connecting ESPN on a computer, click **Connect my phone** (under the Connect ESPN section) and scan the QR code. The phone's browser gets the same sign-in. The code works once and expires after 5 minutes; it's kept only in the server's memory.
+
+
+## Phone app
+
+The `mobile` folder is an iPhone/Android app (Expo). You sign in to ESPN inside the app and it picks up the `espn_s2` and `SWID` cookies by itself, then shows the stats site with your sign-in filled in. Setup steps are in [mobile/README.md](mobile/README.md).
