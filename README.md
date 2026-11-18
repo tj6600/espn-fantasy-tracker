@@ -8,7 +8,7 @@ Enter an ESPN league ID and season, and get:
 | True ranks | All-play record (every team vs every team every week), expected wins, luck, record vs the weekly median, power rank |
 | Schedule | Hardest to easiest schedules, plus a grid of every team's record on every other team's schedule |
 | Positional ranks | Starter points by position (QB, RB, WR, TE, D/ST, K) ranked across the league |
-| Trades | Every trade graded by started points after the deal, and managers ranked by trading |
+| Trades | Every trade graded at the trade and as it played out, managers ranked by trading, a trade builder that values any proposed deal for both teams, and trade ideas for your team |
 | Drafted team | Each team's record if it kept only its drafted players, plus draft steals, busts and the full board |
 | Starters vs bench | Starter and bench points, points left on the bench, games lost to lineup choices |
 | Team analysis | One team at a time: summary, MVP, best pick and pickup, weekly score chart, position ranks, game log |
@@ -34,6 +34,7 @@ Either make the league viewable to the public (League Manager → Basic Settings
 
 * `server.js` serves the page and a small API. ESPN won't answer requests made directly from a browser, so the server fetches the data.
 * `lib/espn.js` calls ESPN's unofficial API: league settings, teams, schedule and draft, then each week's box scores and transactions, then game logs for every drafted or traded player.
+* `lib/trade-eval.js` values trades for the trade builder and trade ideas. The browser loads the same file from `/trade-eval.js`, so the page and the server value trades the same way.
 * `lib/stats.js` computes everything. Records and ranks use regular-season games only.
 * `lib/mock.js` builds the demo league in ESPN's exact data format.
 * `npm test` runs sanity checks on the math.

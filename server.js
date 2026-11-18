@@ -97,6 +97,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
 
+    // The trade builder's valuation code is shared with the server
+    if (url.pathname === '/trade-eval.js') {
+      return fs.readFile(path.join(__dirname, 'lib', 'trade-eval.js'), (err, buf) => (err ? send(res, 404, 'Not found', 'text/plain') : send(res, 200, buf, TYPES['.js'])));
+    }
     // Static files
     const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\/+/, '');
     const file = path.join(PUBLIC, rel);
