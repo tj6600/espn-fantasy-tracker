@@ -709,7 +709,7 @@
           <div class="mini">Sends</div>${rosterList(deal.a, 'a')}
         </div>
         <div class="pick-col">
-          <label class="pick-head">Trade with <select id="tbB">${teamOpts(deal.b, deal.a)}</select></label>
+          <label class="pick-head">Trade with <select id="tbB">${teamOpts(deal.b)}</select></label>
           <div class="mini">Sends</div>${rosterList(deal.b, 'b')}
         </div>
       </div>
@@ -799,8 +799,19 @@
     if (!TE()) { loadTradeEval(() => { if (tab === 'trades') render(); }); return; }
     if (tradeView === 'build') {
       const refreshResult = () => { $('#tbResult').innerHTML = dealResultHtml(); };
-      $('#tbA').addEventListener('change', (e) => { deal.a = Number(e.target.value); setMyTeam(deal.a); deal.aSends = []; deal.bSends = []; if (deal.b === deal.a) deal.b = null; render(); });
-      $('#tbB').addEventListener('change', (e) => { deal.b = Number(e.target.value); deal.bSends = []; render(); });
+      // Every team is listed on both sides. Picking the team that's already on the
+      // other side swaps the two sides instead of hiding that team from the list.
+      const swap = () => { Object.assign(deal, { a: deal.b, b: deal.a, aSends: deal.bSends, bSends: deal.aSends }); };
+      $('#tbA').addEventListener('change', (e) => {
+        const id = Number(e.target.value);
+        if (id === deal.b) swap(); else { deal.a = id; deal.aSends = []; deal.bSends = []; }
+        setMyTeam(deal.a); render();
+      });
+      $('#tbB').addEventListener('change', (e) => {
+        const id = Number(e.target.value);
+        if (id === deal.a) { swap(); setMyTeam(deal.a); } else { deal.b = id; deal.bSends = []; }
+        render();
+      });
       panel.querySelectorAll('.pick-list input').forEach((cb) => cb.addEventListener('change', () => {
         const list = cb.dataset.side === 'a' ? deal.aSends : deal.bSends;
         const pid = Number(cb.value);
