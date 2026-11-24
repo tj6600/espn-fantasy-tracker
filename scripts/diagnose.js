@@ -39,7 +39,7 @@ const { computeAll } = require('../lib/stats');
   console.log('\n== Accepted trade proposals ==');
   for (const line of raw.meta.diag.acceptedProposals || []) console.log(line);
   console.log('\n== Activity feed ==');
-  console.log('signed in (ESPN_S2 + SWID set):', !!raw.meta.diag.signedIn);
+  console.log('signed in (ESPN_S2 + SWID set):', !!raw.meta.diag.signedIn, '| cookie form ESPN accepted:', raw.meta.diag.cookieForm);
   console.log(raw.meta.diag.activity);
   if (raw.activity[0]) console.log('sample:', JSON.stringify((raw.activity[0].messages || []).slice(0, 2).map((m) => ({ messageTypeId: m.messageTypeId, from: m.from, to: m.to, for: m.for, hasTarget: !!m.targetId }))));
   console.log('\n== NFL bye weeks ==');
