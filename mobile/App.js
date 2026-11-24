@@ -73,31 +73,60 @@ function Main() {
     });
   }, []);
 
-  const finishLogin = useCallback(async (espnS2, swid) => {
-    if (found.current || !espnS2 || !swid) return;
+  // ESPN sets its cookies in steps while you sign in: the SWID can still be the
+  // signed-out visitor's one for a moment after espn_s2 appears. A mismatched pair is
+  // rejected by ESPN, so wait until both values stop changing before saving them.
+  const candidate = useRef(null);
+  const settleTimer = useRef(null);
+  const SETTLE_MS = 3000;
+
+  const save = useCallback(async (c) => {
+    if (found.current || !c) return;
     found.current = true;
-    const a = { espnS2: safeDecode(espnS2), swid: safeDecode(swid) };
+    clearTimeout(settleTimer.current);
+    const a = { espnS2: safeDecode(c.espnS2), swid: safeDecode(c.swid) };
     await saveAuth(a);
     setAuth(a);
+    setWipe(false);
     setSiteKey((k) => k + 1);
     setScreen('site');
   }, []);
 
-  // Native cookie reading (dev build) sees ESPN's cookies even when they're hidden
-  // from page scripts. Expo Go can't, so the page script below is the fallback.
-  const checkNative = useCallback(async () => {
-    const c = await readNativeEspnCookies();
-    if (c) finishLogin(c.espnS2, c.swid);
-  }, [finishLogin]);
+  const readCookies = useCallback(async (pageCookies) => {
+    const native = await readNativeEspnCookies();
+    if (native) return native;
+    return pageCookies && pageCookies.espn_s2 && pageCookies.SWID ? { espnS2: pageCookies.espn_s2, swid: pageCookies.SWID } : null;
+  }, []);
+
+  const offer = useCallback(async (pageCookies) => {
+    if (found.current) return;
+    const c = await readCookies(pageCookies);
+    if (!c) return;
+    const prev = candidate.current;
+    const same = prev && prev.espnS2 === c.espnS2 && prev.swid === c.swid;
+    if (same) return; // a check is already scheduled for this pair
+    candidate.current = c;
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(async () => {
+      const again = await readCookies(null);
+      const cur = again || candidate.current;
+      if (cur && cur.espnS2 === candidate.current.espnS2 && cur.swid === candidate.current.swid) save(cur);
+      else { candidate.current = null; offer(again ? null : pageCookies); }
+    }, SETTLE_MS);
+  }, [readCookies, save]);
+
+  const checkNative = useCallback(() => offer(null), [offer]);
 
   useEffect(() => {
     if (screen !== 'login') return undefined;
     found.current = false;
+    candidate.current = null;
     const t = setInterval(checkNative, 1500);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); clearTimeout(settleTimer.current); };
   }, [screen, checkNative]);
 
-  const startLogin = () => { setLoginHint(''); setScreen('login'); };
+  // Start from a clean slate so an old or signed-out cookie can't get paired with the new sign-in
+  const startLogin = async () => { setLoginHint(''); await clearEspnCookies(); setScreen('login'); };
 
   const signOut = () => {
     Alert.alert('Disconnect ESPN?', 'The app will forget your ESPN sign-in. Public leagues still work.', [
@@ -142,7 +171,8 @@ function Main() {
           <Pressable
             hitSlop={10}
             onPress={async () => {
-              await checkNative();
+              const c = (await readCookies(null)) || candidate.current;
+              if (c) await save(c);
               if (!found.current) setLoginHint(nativeCookiesAvailable
                 ? "Not signed in yet. Finish signing in on the ESPN page, then tap Done again."
                 : "This copy of the app can't read ESPN's sign-in (Expo Go). Use the development build described in mobile/README.md.");
@@ -160,7 +190,7 @@ function Main() {
           injectedJavaScript={cookieReaderScript}
           onMessage={(e) => {
             const c = parseCookieString(e.nativeEvent.data);
-            if (c.espn_s2 && c.SWID) finishLogin(c.espn_s2, c.SWID);
+            if (c.espn_s2 && c.SWID) offer(c);
           }}
           onLoadEnd={checkNative}
           onNavigationStateChange={checkNative}
