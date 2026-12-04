@@ -4,6 +4,14 @@
 //   GET  /api/demo                                       -> stats for a sample league
 //   POST /api/handoff        { espnS2, swid } -> { token }  one-time code for "Connect my phone"
 //   POST /api/handoff/claim  { token }        -> { espnS2, swid } (once, within 5 minutes)
+// Yahoo (needs YAHOO_CLIENT_ID / YAHOO_CLIENT_SECRET, see README):
+//   GET  /auth/yahoo/login, /auth/yahoo/callback   Sign in with Yahoo (OAuth 2.0)
+//   POST /api/yahoo/code     { code }   finish sign-in when the redirect is "oob" (local testing)
+//   POST /api/yahoo/logout
+//   GET  /api/yahoo/status                -> { configured, oob, signedIn }
+//   GET  /api/yahoo/leagues?year=YYYY     -> the signed-in person's football leagues
+//   POST /api/yahoo/league   { leagueId, year } -> computed stats
+//   GET  /api/yahoo/raw?path=…            what Yahoo returns for one API path (troubleshooting)
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -11,6 +19,7 @@ const path = require('path');
 const { fetchLeague } = require('./lib/espn');
 const { computeAll } = require('./lib/stats');
 const { demoLeague } = require('./lib/mock');
+const yahoo = require('./lib/yahoo');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -49,6 +58,58 @@ function readBody(req) {
 
 let demoCache = null;
 
+// ---------- Yahoo sign-in ----------
+// The browser holds the Yahoo refresh token in an encrypted HttpOnly cookie that only
+// this server can read. Access tokens (1 hour) are kept in memory and refreshed as needed.
+const YCOOKIE = 'yahoo_session';
+const YSTATE = 'yahoo_state';
+const accessTokens = new Map(); // refresh token -> { accessToken, expiresAt, refreshToken }
+const refreshing = new Map(); // refresh token -> pending refresh
+function cookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return out;
+}
+const isHttps = (req) => String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https' || !!req.socket.encrypted;
+const siteOrigin = (req) => `${isHttps(req) ? 'https' : 'http'}://${req.headers.host}`;
+const yahooRedirect = (req) => yahoo.config().redirectUri || `${siteOrigin(req)}/auth/yahoo/callback`;
+function addCookie(res, req, name, value, maxAgeSec) {
+  const c = `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${isHttps(req) ? '; Secure' : ''}`;
+  const prev = res.getHeader('Set-Cookie');
+  res.setHeader('Set-Cookie', prev ? [].concat(prev, c) : c);
+}
+function saveYahooSession(res, req, tokens) {
+  accessTokens.set(tokens.refreshToken, tokens);
+  addCookie(res, req, YCOOKIE, yahoo.seal({ r: tokens.refreshToken, g: tokens.guid }), 90 * 24 * 3600);
+}
+function yahooCtx(req, res) {
+  const s = yahoo.unseal(cookies(req)[YCOOKIE]);
+  if (!s?.r) throw Object.assign(new Error('Sign in with Yahoo first.'), { status: 401 });
+  return {
+    session: s,
+    async getToken(force) {
+      const cur = accessTokens.get(s.r);
+      if (!force && cur && cur.expiresAt > Date.now()) return cur.accessToken;
+      if (!refreshing.has(s.r)) {
+        refreshing.set(s.r, yahoo.refreshTokens(s.r, yahooRedirect(req)).finally(() => setTimeout(() => refreshing.delete(s.r), 5000)));
+      }
+      let t;
+      try { t = await refreshing.get(s.r); } catch (e) {
+        addCookie(res, req, YCOOKIE, '', 0);
+        throw Object.assign(new Error('Your Yahoo sign-in expired. Sign in with Yahoo again.'), { status: 401 });
+      }
+      const next = { ...t, refreshToken: t.refreshToken || s.r, guid: t.guid || s.g };
+      accessTokens.set(s.r, next);
+      if (next.refreshToken !== s.r) { saveYahooSession(res, req, next); s.r = next.refreshToken; }
+      return next.accessToken;
+    },
+  };
+}
+const yahooYear = (y) => { const n = Number(y) || new Date().getFullYear(); return n >= 2010 && n <= 2100 ? n : new Date().getFullYear(); };
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
@@ -72,6 +133,72 @@ const server = http.createServer(async (req, res) => {
       handoffs.delete(String(body.token));
       return send(res, 200, { espnS2: h.espnS2, swid: h.swid });
     }
+    // ---------- Yahoo ----------
+    if (url.pathname === '/auth/yahoo/login') {
+      if (!yahoo.configured()) return send(res, 503, 'Yahoo sign-in is not set up on this site yet (YAHOO_CLIENT_ID / YAHOO_CLIENT_SECRET).', 'text/plain; charset=utf-8');
+      const state = crypto.randomBytes(16).toString('base64url');
+      addCookie(res, req, YSTATE, state, 600);
+      res.writeHead(302, { Location: yahoo.authorizeUrl(yahooRedirect(req), state), 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+    if (url.pathname === '/auth/yahoo/callback') {
+      const back = (q) => { res.writeHead(302, { Location: `/?source=yahoo${q}`, 'Cache-Control': 'no-store' }); res.end(); };
+      addCookie(res, req, YSTATE, '', 0);
+      if (url.searchParams.get('error')) return back(`&yahooError=${encodeURIComponent(url.searchParams.get('error_description') || url.searchParams.get('error'))}`);
+      const code = url.searchParams.get('code');
+      if (!code || !url.searchParams.get('state') || url.searchParams.get('state') !== cookies(req)[YSTATE]) return back(`&yahooError=${encodeURIComponent('Sign-in link expired. Try again.')}`);
+      try {
+        saveYahooSession(res, req, await yahoo.exchangeCode(code, yahooRedirect(req)));
+        return back('&yahoo=connected');
+      } catch (e) {
+        return back(`&yahooError=${encodeURIComponent(e.message)}`);
+      }
+    }
+    if (url.pathname === '/api/yahoo/code' && req.method === 'POST') {
+      if (!sameSite(req)) return send(res, 403, { error: 'Not allowed' });
+      const body = await readBody(req);
+      const code = String(body.code || '').trim();
+      if (!code) return send(res, 400, { error: 'Paste the code Yahoo showed you.' });
+      saveYahooSession(res, req, await yahoo.exchangeCode(code, yahooRedirect(req)));
+      return send(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/yahoo/logout' && req.method === 'POST') {
+      const s = yahoo.unseal(cookies(req)[YCOOKIE]);
+      if (s?.r) accessTokens.delete(s.r);
+      addCookie(res, req, YCOOKIE, '', 0);
+      return send(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/yahoo/status') {
+      return send(res, 200, { configured: yahoo.configured(), oob: yahooRedirect(req) === 'oob', signedIn: !!yahoo.unseal(cookies(req)[YCOOKIE])?.r });
+    }
+    if (url.pathname === '/api/yahoo/leagues') {
+      const ctx = yahooCtx(req, res);
+      return send(res, 200, { leagues: await yahoo.listLeagues(ctx, yahooYear(url.searchParams.get('year'))) });
+    }
+    if (url.pathname === '/api/yahoo/raw') {
+      // Troubleshooting: what Yahoo sends for one API path, read with the visitor's own sign-in.
+      // e.g. /api/yahoo/raw?path=league/461.l.12345/scoreboard;week=1
+      const p = String(url.searchParams.get('path') || '');
+      if (!/^[\w.;=,/-]+$/.test(p) || p.includes('..')) return send(res, 400, { error: 'Give a Yahoo API path, like league/461.l.12345/settings' });
+      const ctx = yahooCtx(req, res);
+      return send(res, 200, { raw: await yahoo.yget(ctx, p, { raw: true }), flat: await yahoo.yget(ctx, p) });
+    }
+    if (url.pathname === '/api/yahoo/league' && req.method === 'POST') {
+      const body = await readBody(req);
+      const year = yahooYear(body.year);
+      if (!yahoo.parseLeagueInput(body.leagueId)) return send(res, 400, { error: 'Yahoo league ID should be the number after /f1/ in your Yahoo league URL.' });
+      const ctx = yahooCtx(req, res);
+      // Cached per Yahoo account, so one person's sign-in never serves another person's league
+      const who = ctx.session.g || crypto.createHash('sha256').update(ctx.session.r).digest('hex').slice(0, 16);
+      const key = `yahoo:${String(body.leagueId).trim()}:${year}:${who}`;
+      const hit = cache.get(key);
+      if (hit && Date.now() - hit.at < CACHE_MS && !body.refresh) return send(res, 200, hit.data);
+      const raw = await yahoo.fetchYahooLeague(ctx, { leagueId: body.leagueId, year });
+      const data = computeAll(raw);
+      cache.set(key, { at: Date.now(), data });
+      return send(res, 200, data);
+    }
+
     if (url.pathname === '/api/config') {
       // Lets the page open straight to the home league
       return send(res, 200, { homeLeagues: [...HOME_LEAGUES] });
@@ -110,7 +237,7 @@ const server = http.createServer(async (req, res) => {
       send(res, 200, buf, TYPES[path.extname(file)] || 'application/octet-stream');
     });
   } catch (e) {
-    console.error(e);
+    if (!(e.status >= 400 && e.status < 500)) console.error(e);
     send(res, e.status && e.status < 600 ? e.status : 500, { error: e.message || 'Something went wrong' });
   }
 });
