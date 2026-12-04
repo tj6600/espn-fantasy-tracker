@@ -171,3 +171,15 @@ button.small { padding: 4px 10px; font-size: 13px; }
   .trade-side li { flex-wrap: wrap; gap: 0 10px; }
   .trade-side li span:last-child { font-size: 13px; }
 }
+
+/* ESPN / Yahoo switch */
+.source { flex-basis: 100%; display: flex; gap: 6px; }
+.source label { flex-direction: row !important; align-items: center; gap: 6px !important; font-size: 14px !important; color: var(--text) !important; border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+.source label:has(input:checked) { border-color: var(--accent); color: var(--accent) !important; font-weight: 600; }
+.source input { margin: 0; }
+.private[hidden], .yahoo-box[hidden] { display: none !important; }
+.yahoo-box { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; font-size: 14px; }
+.yahoo-box p { flex-basis: 100%; color: var(--muted); margin: 0; }
+.yahoo-box select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 260px; }
+.yahoo-box .badge { width: auto; padding: 2px 8px; background: var(--accent); color: var(--accent-text); font-size: 12px; }
+.link-btn { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; text-decoration: underline; padding: 0; }

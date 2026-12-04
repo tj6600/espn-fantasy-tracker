@@ -1,6 +1,6 @@
-# Fantasy League Stats (ESPN fantasy football)
+# Fantasy League Stats (ESPN and Yahoo fantasy football)
 
-Enter an ESPN league ID and season, and get:
+Enter an ESPN or Yahoo league ID and season, and get:
 
 | Tab | What it shows |
 | --- | --- |
@@ -65,6 +65,28 @@ The site is one small Node server, so any Node host works. With [Render](https:/
 
 Visitors can still load any other league by pasting their own cookies under **Private league?**. Signing out of espn.com makes your saved cookies stop working; paste new ones into Render if that happens.
 
+
+## Yahoo leagues
+
+Pick **Yahoo** above the league form, click **Sign in with Yahoo**, and choose one of your leagues (or paste its ID, the number after `/f1/` in the Yahoo league URL). Yahoo only shares league data through its official API, after the league member signs in, so the site owner has to register a free Yahoo app once:
+
+1. Go to <https://developer.yahoo.com/apps/create/> and sign in with any Yahoo account.
+2. Fill in:
+   - **Application Name**: anything, e.g. `Fantasy League Stats`.
+   - **Redirect URI(s)**: `https://espn-fantasy-tracker.onrender.com/auth/yahoo/callback` (your site's address + `/auth/yahoo/callback`; Yahoo requires https).
+   - **API Permissions**: tick **Fantasy Sports**, **Read**.
+3. Create the app and copy the **Client ID** and **Client Secret**.
+4. In Render, under **Environment**, add `YAHOO_CLIENT_ID` and `YAHOO_CLIENT_SECRET`. Render redeploys; the Yahoo option then shows **Sign in with Yahoo**.
+
+**Testing on your own computer:** Yahoo won't redirect to `http://localhost`, so locally use copy-paste sign-in: start the server with
+`YAHOO_CLIENT_ID=… YAHOO_CLIENT_SECRET=… YAHOO_REDIRECT_URI=oob npm start` (on Windows PowerShell, set each with `$env:YAHOO_CLIENT_ID="…"` first). Clicking **Sign in with Yahoo** opens Yahoo in a new tab; after you allow access, Yahoo shows a code to paste back on the page. The same app works for both, since `oob` is always allowed.
+
+How it works: the browser keeps the Yahoo sign-in in an encrypted, HttpOnly cookie that only this server can read (encrypted with `SESSION_SECRET` if set, otherwise the Yahoo client secret). The site asks Yahoo for read access only and never sees the Yahoo password. Every stat is computed the same way as for ESPN, with a few differences because Yahoo's API doesn't provide some data:
+- **No player projections**: "projected" values (trade-day scores, trade builder, trade ideas) use each player's average over his last 4 games.
+- **No trade offers or failed waiver claims**: the Trade offers table and lost-claim stats are empty. Completed trades, adds, drops and FAAB bids all come through.
+- A first load reads every week of the league and can take 30 to 60 seconds; results are cached for 10 minutes.
+
+If a Yahoo league looks wrong, `/api/yahoo/raw?path=league/<game>.l.<id>/settings` (while signed in) shows exactly what Yahoo sent for one API path, and the league data includes a `league.diag` summary.
 
 ## Connect ESPN browser extension
 

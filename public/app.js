@@ -102,8 +102,104 @@
     return d.getMonth() < 7 ? d.getFullYear() - 1 : d.getFullYear(); // before August, show last season
   }
 
+  // ---------- ESPN or Yahoo ----------
+  const sourceOf = () => document.querySelector('input[name="source"]:checked').value;
+  const leagueKeyFor = (src) => (src === 'yahoo' ? 'yahooLeagueId' : 'leagueId');
+  let yahooState = null;
+  function setSource(src, { keepId = false } = {}) {
+    const prev = sourceOf();
+    if (!keepId && prev !== src) store.set(leagueKeyFor(prev), $('#leagueId').value.trim());
+    document.querySelector(`input[name="source"][value="${src}"]`).checked = true;
+    store.set('source', src);
+    if (!keepId) $('#leagueId').value = store.get(leagueKeyFor(src)) || '';
+    $('.private').hidden = src !== 'espn';
+    $('#yahooBox').hidden = src !== 'yahoo';
+    $('#leagueId').placeholder = src === 'yahoo' ? 'e.g. 123456 or your Yahoo league URL' : 'e.g. 12345678';
+    if (src === 'yahoo') refreshYahoo();
+  }
+  document.querySelectorAll('input[name="source"]').forEach((r) => r.addEventListener('change', () => setSource(r.value)));
+
+  async function refreshYahoo() {
+    const box = $('#yahooBox');
+    try { yahooState = await (await fetch('/api/yahoo/status')).json(); } catch { yahooState = { configured: false }; }
+    if (!yahooState.configured) {
+      box.innerHTML = '<p class="warn">Yahoo sign-in isn\'t set up on this site yet. The site owner needs to add a Yahoo developer app\'s keys (see the README).</p>';
+      return;
+    }
+    if (!yahooState.signedIn) {
+      box.innerHTML = `<p>Yahoo only shares league data with members who sign in. You'll be asked to let this site <b>read</b> your fantasy leagues. It never sees your Yahoo password.</p>
+        <button type="button" id="yahooLogin" class="primary">Sign in with Yahoo</button>
+        ${yahooState.oob ? `<div id="yahooCode" hidden><p class="muted">After you allow access, Yahoo shows a code. Paste it here:</p>
+          <label>Yahoo code<input id="yahooCodeInput" autocomplete="off"></label> <button type="button" id="yahooCodeBtn" class="ghost">Finish sign-in</button></div>` : ''}`;
+      $('#yahooLogin').onclick = () => {
+        if (!yahooState.oob) { location.href = '/auth/yahoo/login'; return; }
+        window.open('/auth/yahoo/login', '_blank', 'noopener');
+        $('#yahooCode').hidden = false;
+      };
+      if (yahooState.oob) {
+        $('#yahooCodeBtn').onclick = async () => {
+          const res = await fetch('/api/yahoo/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('#yahooCodeInput').value }) });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) { showStatus(data.error || 'Yahoo sign-in failed', true); return; }
+          refreshYahoo();
+        };
+      }
+      return;
+    }
+    box.innerHTML = `<p><span class="badge">Signed in to Yahoo</span> <button type="button" id="yahooLogout" class="link-btn">Sign out</button></p>
+      <label>Your leagues<select id="yahooLeagues"><option value="">Loading…</option></select></label>`;
+    $('#yahooLogout').onclick = async () => { await fetch('/api/yahoo/logout', { method: 'POST' }); refreshYahoo(); };
+    loadYahooLeagues();
+  }
+  async function loadYahooLeagues() {
+    const sel = $('#yahooLeagues');
+    if (!sel) return;
+    try {
+      const res = await fetch(`/api/yahoo/leagues?year=${encodeURIComponent($('#year').value)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not list your leagues');
+      const L = data.leagues || [];
+      sel.innerHTML = L.length
+        ? `<option value="">Pick a league…</option>${L.map((l) => `<option value="${esc(l.leagueId)}">${esc(l.name)} (${esc(l.numTeams ?? '?')} teams)</option>`).join('')}`
+        : `<option value="">No Yahoo football leagues in ${esc($('#year').value)}</option>`;
+      const cur = $('#leagueId').value.trim();
+      if (cur && L.some((l) => l.leagueId === cur)) sel.value = cur;
+      sel.onchange = () => { if (sel.value) { $('#leagueId').value = sel.value; $('#form').requestSubmit(); } };
+    } catch (err) {
+      if (/sign in/i.test(err.message)) { refreshYahoo(); return; }
+      sel.innerHTML = `<option value="">${esc(err.message)}</option>`;
+    }
+  }
+  $('#year').addEventListener('change', () => { store.set('year', $('#year').value); if (sourceOf() === 'yahoo') loadYahooLeagues(); });
+  function showStatus(msg, isError) {
+    const st = $('#status');
+    st.hidden = false; st.className = isError ? 'status error' : 'status'; st.textContent = msg;
+  }
+  // Coming back from Yahoo's sign-in page
+  {
+    const src = params.get('source') === 'yahoo' ? 'yahoo' : params.get('source') === 'espn' ? 'espn' : (store.get('source') || 'espn');
+    if (src === 'yahoo') $('#leagueId').value = params.get('leagueId') || store.get('yahooLeagueId') || '';
+    setSource(src, { keepId: true });
+    if (params.get('yahooError')) showStatus(`Yahoo sign-in didn't work: ${params.get('yahooError')}`, true);
+    else if (params.get('yahoo') === 'connected') showStatus('Signed in to Yahoo. Pick a league under Your leagues, or enter a league ID.');
+    if (params.has('yahooError') || params.has('yahoo')) {
+      params.delete('yahooError'); params.delete('yahoo');
+      history.replaceState(null, '', `${location.pathname}${params.toString() ? `?${params}` : ''}`);
+    }
+  }
+
   $('#form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const src = sourceOf();
+    if (src === 'yahoo') {
+      const body = { leagueId: $('#leagueId').value.trim(), year: Number($('#year').value) };
+      const m = body.leagueId.match(/\/f1\/(\d+)/); // allow pasting the full league URL
+      if (m) { body.leagueId = m[1]; $('#leagueId').value = m[1]; }
+      store.set('yahooLeagueId', body.leagueId); store.set('year', String(body.year));
+      history.replaceState(null, '', `?source=yahoo&leagueId=${encodeURIComponent(body.leagueId)}&year=${body.year}`);
+      await load(() => fetch('/api/yahoo/league', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), 'Fetching every week of your league from Yahoo. This can take 30 to 60 seconds the first time.');
+      return;
+    }
     const body = { leagueId: $('#leagueId').value.trim(), year: Number($('#year').value), espnS2: $('#espnS2').value.trim(), swid: $('#swid').value.trim() };
     const m = body.leagueId.match(/leagueId=(\d+)/); // allow pasting the full league URL
     if (m) { body.leagueId = m[1]; $('#leagueId').value = m[1]; }
@@ -639,7 +735,7 @@
     <p class="explain">Every trade gets two scores out of 100, where 50 is an even trade.</p>
     <ul class="explain notes">
       <li><b>At the trade</b> only uses what was known that week: projected points, squad needs and how much each player matters at his position.
-        Half the score is <b>projected rating</b>. Each player's projected points per week (70% ESPN's projection for that week, 30% his season projection) are placed between replacement level (0, about what's on waivers) and the top projected player at his position (100). That rating is weighted by his role: a starter counts 100%; a bench player counts by where he ranks among that team's backups at his position (top backup 35%, 2nd 15%, deeper 5%). Incoming players are judged on their new roster, outgoing ones on the roster they left.
+        Half the score is <b>projected rating</b>. Each player's projected points per week (${projText()}) are placed between replacement level (0, about what's on waivers) and the top projected player at his position (100). That rating is weighted by his role: a starter counts 100%; a bench player counts by where he ranks among that team's backups at his position (top backup 35%, 2nd 15%, deeper 5%). Incoming players are judged on their new roster, outgoing ones on the roster they left.
         The other half is <b>squad needs</b>: how much the trade changes the team's best projected starting lineup, in points per week. <b>Team needs</b> are starting positions where the team ranked in the bottom third of the league before the trade.</li>
       <li><b>How it's played out</b> uses only what happened from the trade week through the latest week. Half the score is <b>rating since the trade</b>: each player's average per game since the trade (byes skipped), placed between the best player on waivers now (0) and the #1 at his position over the same weeks (100). Incoming players count by how often this team started them; outgoing players by the role they had here before the trade. The other half is <b>started points</b>: points the incoming players scored in this team's starting lineup minus what the outgoing players scored in their new team's lineup, per week.</li>
     </ul>
@@ -672,15 +768,19 @@
   const teamOpts = (sel, skip) => D.teams.filter((t) => t.id !== skip).map((t) => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)} (${esc(t.owner)})</option>`).join('');
   const ratingSpan = (r) => `<span title="Projected rating: 0 = replacement level, 100 = top projected at the position">${r ?? '—'} <span class="muted">rating</span></span>`;
 
+  // Yahoo's API has no player projections, so Yahoo leagues use recent scoring instead
+  function projText() {
+    return D?.league?.source === 'yahoo' ? "his average over his last 4 games, since Yahoo doesn't share projections" : "70% ESPN's projection for that week, 30% his season projection";
+  }
   function marketNote() {
     const M = D.tradeMarket;
     return M.seasonOver
       ? `<p class="warn">This season is over, so these values use the final week's projections. They show how teams would have valued the deal, not what it's worth now.</p>`
       : `<p class="explain">Values use current rosters and projections for week ${M.sp}, with ${M.weeksLeft} week${M.weeksLeft === 1 ? '' : 's'} left in the season.</p>`;
   }
-  const howValued = `<details class="more"><summary>How a trade is valued</summary><ul class="explain notes">
+  const howValued = () => `<details class="more"><summary>How a trade is valued</summary><ul class="explain notes">
     <li>Each team gets its own score out of 100, where 50 means the trade doesn't change that team. This is the same <b>At the trade</b> score used for past trades, so a team that needs a position values a player more than a team that's deep there.</li>
-    <li>Half the score is <b>projected rating</b>: each player's projected points per week (70% this week's ESPN projection, 30% his season projection) placed between replacement level (0) and the top projected player at his position (100). Below replacement counts as 0. That rating is weighted by the player's role on the team: a starter counts 100%; a bench player counts by where he ranks among that team's backups at his position (top backup 35%, 2nd 15%, deeper 5%). Incoming players are judged on their new roster, outgoing ones on the roster they leave.</li>
+    <li>Half the score is <b>projected rating</b>: each player's projected points per week (${projText()}) placed between replacement level (0) and the top projected player at his position (100). Below replacement counts as 0. That rating is weighted by the player's role on the team: a starter counts 100%; a bench player counts by where he ranks among that team's backups at his position (top backup 35%, 2nd 15%, deeper 5%). Incoming players are judged on their new roster, outgoing ones on the roster they leave.</li>
     <li>The other half is <b>squad needs</b>: how much the trade changes the team's best projected starting lineup, in points per week.</li>
     <li>If a team takes in more players than it sends and goes over the roster limit, it drops its lowest-projected bench players. Those count as players going out.</li>
     <li><b>Win-win</b> means both teams score over 52. <b>Fair</b> means the scores are within 10 points of each other.</li></ul></details>`;
@@ -715,7 +815,7 @@
         </div>
       </div>
       <div id="tbResult">${dealResultHtml()}</div>
-      ${howValued}`;
+      ${howValued()}`;
   }
   const POS_RANK = (pos) => { const i = ['QB', 'RB', 'WR', 'TE', 'D/ST', 'K'].indexOf(pos); return i < 0 ? 99 : i; };
 
@@ -761,7 +861,7 @@
       <div class="select-row"><label for="tiTeam"><b>Your team</b></label><select id="tiTeam">${teamOpts(me)}</select></div>
       <p class="explain">Deals of up to two players a side with every other team, valued for both teams the same way as the trade builder. Kickers and defenses are left out.</p>
       <div id="tiBody">${ideasCache?.teamId === me ? ideasListHtml(ideasCache.result) : '<p class="muted">Looking for trades…</p>'}</div>
-      ${howValued}`;
+      ${howValued()}`;
   }
 
   function ideasListHtml(R) {

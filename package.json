@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node scripts/test.js",
+    "test": "node scripts/test.js && node scripts/yahoo-test.js",
     "diagnose": "node scripts/diagnose.js",
     "rating-test": "node scripts/rating-test.js"
   },

@@ -10,12 +10,17 @@
   <header class="top">
     <div class="wrap">
       <h1>Fantasy League Stats</h1>
-      <p class="sub">Enter an ESPN fantasy football league ID to see true ranks, schedule luck, trade grades, draft re-runs and more.</p>
+      <p class="sub">Enter an ESPN or Yahoo fantasy football league ID to see true ranks, schedule luck, trade grades, draft re-runs and more.</p>
       <form id="form" class="form" autocomplete="off">
+        <div class="source" role="radiogroup" aria-label="Fantasy site">
+          <label><input type="radio" name="source" value="espn" checked> ESPN</label>
+          <label><input type="radio" name="source" value="yahoo"> Yahoo</label>
+        </div>
         <label>League ID<input id="leagueId" inputmode="numeric" placeholder="e.g. 12345678" required></label>
         <label>Season<input id="year" type="number" min="2018" max="2100"></label>
         <button type="submit" class="primary">Load league</button>
         <button type="button" id="demo" class="ghost">Try the demo</button>
+        <div id="yahooBox" class="yahoo-box" hidden></div>
         <details class="private">
           <summary>Private league or want exact trades? Connect ESPN <span id="espnBadge" class="badge" hidden>Connected</span></summary>
           <p>ESPN only shows private leagues and the exact trade history to signed-in members. <b>Easiest:</b> install the <i>Connect ESPN</i> browser extension, sign in at espn.com, come back here and click the extension's button. It fills in the two fields below for you.</p>
@@ -41,7 +46,7 @@
     </section>
   </main>
 
-  <footer class="wrap foot">Uses ESPN's unofficial fantasy API. Not affiliated with ESPN.</footer>
+  <footer class="wrap foot">Uses ESPN's unofficial fantasy API. Not affiliated with ESPN or Yahoo. <a href="https://sports.yahoo.com/fantasy/" target="_blank" rel="noopener">Fantasy data provided by Yahoo Fantasy</a> for Yahoo leagues.</footer>
   <script src="app.js"></script>
 </body>
 </html>
