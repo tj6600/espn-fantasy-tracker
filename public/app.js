@@ -274,6 +274,8 @@
     // On phones each row becomes a card: the team (or first) column is the card's title
     // and every other column is a "label: value" line. A dropdown replaces header sorting.
     const titleIdx = Math.max(0, cols.findIndex((c) => c.cls === 'team'));
+    // Keep a leading name column (team, player) in view while the table scrolls sideways.
+    const stickyFirst = cols[0]?.cls === 'team' || cols[0]?.cls === 'l';
     const html = () => {
       let r = [...rows];
       if (state.col != null) {
@@ -287,7 +289,7 @@
       const sortable = cols.map((c, i) => [c, i]).filter(([c]) => !c.nosort);
       const mSort = sortable.length > 1 ? `<div class="m-sort"><label>Sort by <select data-role="sort">${sortable.map(([c, i]) => `<option value="${i}" ${state.col === i ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}</select></label>
         <button type="button" class="ghost small" data-role="dir">${state.dir === 'asc' ? 'Low → high' : 'High → low'}</button></div>` : '';
-      return `${mSort}<table class="cards"><thead><tr>${cols.map((c, i) => `<th data-i="${i}" class="${c.cls || ''} ${c.nosort ? 'nosort' : ''}" ${state.col === i ? `data-dir="${state.dir}"` : ''} ${c.title ? `title="${esc(c.title)}"` : ''}>${esc(c.label)}</th>`).join('')}</tr></thead>
+      return `${mSort}<table class="cards${stickyFirst ? ' sticky-col' : ''}"><thead><tr>${cols.map((c, i) => `<th data-i="${i}" class="${c.cls || ''} ${c.nosort ? 'nosort' : ''}" ${state.col === i ? `data-dir="${state.dir}"` : ''} ${c.title ? `title="${esc(c.title)}"` : ''}>${esc(c.label)}</th>`).join('')}</tr></thead>
         <tbody>${r.map((row) => `<tr>${cols.map((c, i) => `<td class="${c.cls || ''}${i === titleIdx ? ' card-title' : ''}" data-label="${esc(c.label)}" ${c.style ? `style="${c.style(row)}"` : ''}>${c.h ? c.h(row) : esc(c.v(row))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     };
     queueMicrotask(() => {
@@ -508,13 +510,13 @@
       const n = S.order.length;
       const hard = S.rows[0], easy = S.rows[S.rows.length - 1];
       const luckiest = [...S.rows].sort((a, b) => b.scheduleLuck - a.scheduleLuck)[0];
-      const matrix = `<table><thead><tr><th class="l nosort">Team ↓ / Schedule →</th>${S.order.map((j) => `<th class="nosort" title="${tname(j)}">${esc(teamOf[j].abbrev)}</th>`).join('')}</tr></thead><tbody>
+      const matrix = `<table class="sticky-col"><thead><tr><th class="l nosort">Team ↓ / Schedule →</th>${S.order.map((j) => `<th class="nosort" title="${tname(j)}">${esc(teamOf[j].abbrev)}</th>`).join('')}</tr></thead><tbody>
         ${S.order.map((i) => {
           const wins = S.order.map((j) => S.matrix[i][j].w + S.matrix[i][j].t / 2);
           const max = Math.max(...wins), min = Math.min(...wins);
           return `<tr><td class="team">${tname(i)}</td>${S.order.map((j, k) => {
             const c = S.matrix[i][j]; const x = max === min ? 0.5 : (max - wins[k]) / (max - min);
-            const own = i === j ? 'font-weight:700; outline: 2px solid var(--accent); outline-offset: -2px;' : '';
+            const own = i === j ? 'font-weight:700; box-shadow: inset 0 0 0 2px var(--accent);' : '';
             return `<td style="${heat(1 + x * (n - 1), n)};${own}">${rec(c.w, c.l, c.t)}</td>`;
           }).join('')}</tr>`;
         }).join('')}</tbody></table>`;
