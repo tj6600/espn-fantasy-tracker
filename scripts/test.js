@@ -69,3 +69,33 @@ console.log('All checks passed');
   for (const t of ideas.forYou) assert(t.sides[0].score > 55 && t.sides[1].score >= 45);
   console.log(`Trade builder checks passed (${ideas.winWin.length} win-win, ${ideas.forYou.length} for you)`);
 }
+// Playoff picture
+{
+  const { asOfWeek } = require('../lib/mock');
+  const Playoffs = require('../lib/playoffs');
+  // Season over: seeds match the league's own playoff seeds
+  const raw = demoLeague({ seed: 2025 });
+  const done = computeAll(raw).playoffs;
+  assert(done.seasonOver);
+  for (const t of raw.base.teams) assert.strictEqual(done.teams.find((x) => x.id === t.id).seedNow, t.playoffSeed, 'final seeds match');
+  assert.strictEqual(done.teams.filter((t) => t.clinched).length, done.slots);
+  for (const [wk, live] of [[13, false], [13, true], [12, false], [11, false]]) {
+    const P = computeAll(asOfWeek(raw, wk, { live })).playoffs;
+    assert.strictEqual(P.weeksLeft.length, 14 - wk);
+    const total = P.teams.reduce((s, t) => s + t.odds, 0);
+    assert(Math.abs(total - P.slots) < 1e-6, 'odds add up to the playoff spots');
+    for (const t of P.teams) {
+      if (t.clinched) assert.strictEqual(t.odds, 1, 'clinched teams always make it');
+      if (t.eliminated) assert.strictEqual(t.odds, 0, 'eliminated teams never make it');
+    }
+    // Pick every game: records are fixed, so every team is in, out, or down to points
+    const picks = Object.fromEntries(P.games.map((g) => [g.id, g.home]));
+    const Q = Playoffs.analyze(P.input, { picks, sims: 2000 });
+    for (const g of Q.games) assert.strictEqual(g.pHome, 1);
+    assert(Math.abs(Q.teams.reduce((s, t) => s + t.odds, 0) - Q.slots) < 1e-6);
+  }
+  // Conditions: in when game A goes home, or game B goes home
+  const c = Playoffs.cover(2, [2, 2, 2, 0], new Set([2]), new Set([2]));
+  assert.strictEqual(c.length, 2);
+  console.log('Playoff checks passed');
+}

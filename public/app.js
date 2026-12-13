@@ -222,6 +222,7 @@
       teamOf = Object.fromEntries(D.teams.map((t) => [t.id, t]));
       selectedTeam = D.teams[0]?.id;
       ideasCache = null; Object.assign(deal, { a: null, b: null, aSends: [], bSends: [] });
+      poPicks = {}; poResult = null;
       st.hidden = true;
       render();
     } catch (err) {
@@ -332,7 +333,7 @@
 
   // ---------- render ----------
   const TABS = [
-    ['managers', 'Manager stats'], ['true', 'True ranks'], ['schedule', 'Schedule'], ['positions', 'Positional ranks'],
+    ['managers', 'Manager stats'], ['playoffs', 'Playoffs'], ['true', 'True ranks'], ['schedule', 'Schedule'], ['positions', 'Positional ranks'],
     ['trades', 'Trades'], ['waivers', 'Waivers'], ['draft', 'Drafted team'], ['bench', 'Starters vs bench'], ['team', 'Team analysis'],
   ];
 
@@ -355,9 +356,11 @@
     $('#panel').innerHTML = VIEWS[tab]();
     if (tab === 'team') wireTeamSelect();
     if (tab === 'trades') wireTrades();
+    if (tab === 'playoffs') wirePlayoffs();
   }
 
   const VIEWS = {
+    playoffs() { return playoffsHtml(); },
     managers() {
       const rows = D.managerStats;
       const by = (f) => [...rows].sort((a, b) => f(b) - f(a))[0];
@@ -882,6 +885,149 @@
     const section = (title, help, list, key) => `<h3>${title}</h3><p class="explain">${help}</p>${list.length ? `<ul class="ideas">${list.map((ev, i) => row(ev, i, key)).join('')}</ul>` : '<p class="muted">None found.</p>'}`;
     return section('Good for both teams', 'Both teams come out ahead, so these are the easiest to get accepted. Best first by the lower of the two scores.', R.winWin, 'winWin')
       + section('Best for you', 'The trades that help you most where the other team still sees it as about even (45 or better).', R.forYou, 'forYou');
+  }
+
+
+  // ---------- Playoff picture ----------
+  // Uses lib/playoffs.js (served as /playoffs.js) to redo the math in the browser
+  // when someone picks winners of the remaining games.
+  let poPicks = {}; // game id -> winning team id
+  let poResult = null; // analysis with the picks applied
+  const poData = () => (Object.keys(poPicks).length && poResult ? poResult : D.playoffs);
+  const ord = (k) => `${k}${['th', 'st', 'nd', 'rd'][(k % 100 > 10 && k % 100 < 14) || k % 10 > 3 ? 0 : k % 10]}`;
+  const oddsTxt = (p) => (p >= 0.9995 ? '100%' : p > 0.995 ? '>99%' : p <= 0 ? '0%' : p < 0.005 ? '<1%' : `${Math.round(p * 100)}%`);
+
+  function playoffsHtml() {
+    const P = poData();
+    if (!P) return '<p class="explain">No playoff data for this league.</p>';
+    const I = D.playoffs.input;
+    const me = getMyTeam();
+    const multiWeek = P.weeksLeft.length > 1;
+    const wk = (l) => (multiWeek ? ` (week ${l.period})` : '');
+    const beat = (l) => `${tname(l.winner)} beats ${tname(l.loser)}${wk(l)}`;
+    const cube = (c) => (c.length ? c.map(beat).join(' and ') : 'no matter what else happens');
+    const tbName = I.rule === 'H2H' ? 'the tiebreaker (head to head, then points for)' : 'points for';
+    const nPicked = Object.keys(poPicks).length;
+    const demoBtn = D.league.id === 'demo' && P.seasonOver
+      ? '<p><button type="button" class="ghost small" id="poDemoLive">See the demo league mid-season (last week in progress)</button></p>' : '';
+
+    if (P.seasonOver) {
+      return `<p class="explain">The regular season is over. ${P.slots} teams made the playoffs; ties in record went to ${esc(I.ruleLabel)}.</p>
+        ${I.notes.map((x) => `<p class="warn">${esc(x)}</p>`).join('')}${demoBtn}
+        ${poStandings(P, me, false)}`;
+    }
+
+    const T = Object.fromEntries(P.teams.map((t) => [t.id, t]));
+    const mine = T[me];
+    const head = `<p class="explain">The top <b>${P.slots}</b> make the playoffs. Equal records are broken by <b>${esc(I.ruleLabel)}</b>${I.rule === 'PF' ? ' (from your league settings)' : ''}.
+      ${P.weeksLeft.length} regular-season week${P.weeksLeft.length === 1 ? '' : 's'} left (${P.weeksLeft.map((w) => `week ${w}`).join(', ')}).
+      "Clinched" and "eliminated" check every win/loss combination of the remaining games${P.exact ? '' : ' (too many to list one by one here, so these use a safe shortcut)'}.
+      Odds come from playing the rest of the season ${P.sims.toLocaleString()} times, with each team's score based on its projected lineup (60%) and its last six weeks (40%), so they also cover how points-for tiebreaks are likely to go.</p>
+      ${I.notes.map((x) => `<p class="warn">${esc(x)}</p>`).join('')}`;
+
+    // ---- your team ----
+    const needs = (t) => {
+      if (t.clinched) return `<p><span class="badge po-in">Clinched</span> ${tname(t.id)} is in, whatever happens.</p>`;
+      if (t.eliminated) return `<p><span class="badge po-out">Eliminated</span> ${tname(t.id)} can't make the playoffs.</p>`;
+      const lines = [];
+      if (t.paths) {
+        for (const p of t.paths) {
+          const own = p.own.length ? p.own.map((l) => (l.winner === t.id ? `beat ${tname(l.loser)}` : `lose to ${tname(l.winner)}`) + wk(l)).join(' and ') : (nPicked ? 'with your picks' : '');
+          let what;
+          if (p.status === 'in') what = '<b class="pos">in</b>, no matter what else happens.';
+          else if (p.status === 'out') what = '<b class="neg">out</b>.';
+          else if (p.status === 'tiebreak') what = `tied on record at the playoff line, so it comes down to <b>${tbName}</b>.`;
+          else if (p.tooMany) what = 'it depends on several other games.';
+          else {
+            const parts = [];
+            const otherwise = p.tiebreakIf.length === 1 && !p.tiebreakIf[0].length;
+            if (p.inIf.length) parts.push(`<b class="pos">in</b> if ${p.inIf.map(cube).join(', <i>or</i> ')}`);
+            if (p.tiebreakIf.length) parts.push(otherwise ? `otherwise it comes down to <b>${tbName}</b>` : `down to <b>${tbName}</b> if ${p.tiebreakIf.map(cube).join(', <i>or</i> ')}`);
+            if (!otherwise) parts.push('otherwise <b class="neg">out</b>');
+            what = `${parts.join('; ')}.`;
+          }
+          lines.push(`<li>${own ? `If they <b>${own}</b>: ` : ''}${what} <span class="muted">(${oddsTxt(p.odds ?? 0)} in the simulations)</span></li>`);
+        }
+      } else if (t.byWins.length) {
+        lines.push(`<li>By wins in their last ${t.byWins[0].games} games: ${t.byWins.map((b) => `win ${b.wins}: <b>${oddsTxt(b.odds ?? 0)}</b>`).join(' · ')}</li>`);
+      }
+      if (t.tiebreaks.length && I.rule === 'PF') {
+        lines.push(`<li>Points-for tiebreaks they could end up in: ${t.tiebreaks.map((x) => `vs ${tname(x.rival)}: ${signed(x.pfGap)} now, ${signed(x.projGap)} projected, wins that tie ${oddsTxt(x.winShare)} of the time`).join('; ')}.</li>`);
+      }
+      if (t.rootFor.length) lines.push(`<li>Root for: ${t.rootFor.map((r) => `${tname(r.winner)} over ${tname(r.loser)}${wk(r)} <span class="muted">(${oddsTxt(r.oddsElse)} → ${oddsTxt(r.oddsIf)})</span>`).join(', ')}.</li>`);
+      const ctl = { 'win-and-in': '<span class="badge po-in">Win and in</span>', 'win-and-tiebreak': '<span class="badge po-tb">Win and it\'s down to points</span>', 'needs-help': '<span class="badge po-out">Needs help</span>' }[t.controls] || '';
+      return `<p>${ctl} ${tname(t.id)} is ${rec(t.w, t.l, t.t)} with ${fmt(t.pf)} points for, ${ord(t.seedNow)} right now. Playoff odds: <b>${oddsTxt(t.odds)}</b>.</p><ul class="po-needs">${lines.join('')}</ul>`;
+    };
+    const myBox = `<h3>What your team needs</h3>
+      <label class="small">Your team <select id="poTeam">${D.teams.map((t) => `<option value="${t.id}" ${t.id === me ? 'selected' : ''}>${esc(t.name)} (${esc(t.owner)})</option>`).join('')}</select></label>
+      <div class="trade">${mine ? needs(mine) : ''}</div>`;
+
+    // ---- remaining games, with what-if picks ----
+    const byWeek = {};
+    for (const g of P.games) (byWeek[g.period] = byWeek[g.period] || []).push(g);
+    const pickBtn = (g, tid, label) => `<button type="button" class="small ${poPicks[g.id] === tid ? 'primary' : 'ghost'}" data-pick="${esc(g.id)}" data-team="${tid ?? ''}">${label}</button>`;
+    const gamesHtml = `<h3>Remaining games</h3>
+      <p class="explain">Pick winners to see how the picture changes. Everything on this page updates. ${nPicked ? '<button type="button" class="ghost small" id="poClear">Clear picks</button>' : ''}</p>
+      ${Object.entries(byWeek).map(([w, list]) => `<h4>Week ${w}${list.some((g) => g.live) ? ' <span class="muted">(in progress)</span>' : ''}</h4>
+        <div class="po-games">${list.map((g) => `<div class="po-game">
+          <div class="po-side"><b>${tname(g.home)}</b><small>${g.live ? `${fmt(g.hNow)} now · ` : ''}proj ${fmt(g.hMean)}</small></div>
+          <div class="po-pick">${pickBtn(g, g.home, `${oddsTxt(g.pHome)}`)}${pickBtn(g, null, 'Either')}${pickBtn(g, g.away, `${oddsTxt(1 - g.pHome)}`)}</div>
+          <div class="po-side r"><b>${tname(g.away)}</b><small>${g.live ? `${fmt(g.aNow)} now · ` : ''}proj ${fmt(g.aMean)}</small></div>
+        </div>`).join('')}</div>`).join('')}`;
+
+    // ---- everyone still alive ----
+    const alive = P.teams.filter((t) => !t.clinched && !t.eliminated && t.id !== me);
+    const others = alive.length ? `<h3>Everyone else still alive</h3>${alive.map((t) => `<div class="trade">${needs(t)}</div>`).join('')}` : '';
+    return `${head}${nPicked ? `<p class="warn">Showing your ${nPicked} pick${nPicked === 1 ? '' : 's'}.</p>` : ''}
+      ${poStandings(P, me, true)}${myBox}${gamesHtml}${others}`;
+  }
+
+  function poStandings(P, me, live) {
+    const n = P.teams.length;
+    const status = (t) => (t.clinched ? '<span class="badge po-in">Clinched</span>' : t.eliminated ? '<span class="badge po-out">Out</span>'
+      : t.controls === 'win-and-in' ? '<span class="badge po-in">Win and in</span>' : t.controls === 'win-and-tiebreak' ? '<span class="badge po-tb">Win → points</span>' : '<span class="badge po-tb">Needs help</span>');
+    const rows = P.teams.map((t, r) => `<tr class="${r === P.slots - 1 ? 'po-line' : ''}${t.id === me ? ' po-me' : ''}">
+      <td>${t.seedNow}</td><td class="team">${tname(t.id)}<small>${esc(teamOf[t.id]?.owner)}</small></td>
+      <td>${rec(t.w, t.l, t.t)}</td><td>${fmt(t.pf)}</td>${live ? `<td>${fmt(t.projPF)}</td>` : ''}
+      ${live ? `<td><div class="po-bar"><i style="width:${(t.odds * 100).toFixed(1)}%"></i><span>${oddsTxt(t.odds)}</span></div></td>` : ''}
+      <td>${status(t)}</td>
+      ${live ? t.seedProbs.map((p, k) => `<td class="po-seed${k < P.slots ? ' in' : ''}" style="${p > 0.005 ? `background: rgba(var(${k < P.slots ? '--heat-good' : '--heat-bad'}), ${(0.08 + p * 0.5).toFixed(2)})` : ''}">${p > 0.005 ? oddsTxt(p) : ''}</td>`).join('') : ''}
+    </tr>`).join('');
+    return `<div class="tbl-wrap"><table class="po-table"><thead><tr><th class="nosort">Seed</th><th class="team nosort">Team</th><th class="nosort">Record</th><th class="nosort">PF</th>
+      ${live ? '<th class="nosort" title="Points for now plus expected points in the remaining games">Proj PF</th><th class="nosort">Playoff odds</th>' : ''}<th class="nosort">Status</th>
+      ${live ? Array.from({ length: n }, (_, k) => `<th class="nosort" title="Chance of finishing ${ord(k + 1)}">${ord(k + 1)}</th>`).join('') : ''}</tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="explain">Seeds are as of now, with ties broken the way your league does it. The line under seed ${P.slots} is the playoff cut.${live ? ' The right-hand columns are each team\'s chance of finishing in each spot.' : ''}</p>`;
+  }
+
+  function loadPlayoffs(cb) {
+    if (window.Playoffs) return cb();
+    if (document.getElementById('playoffsJs')) return;
+    const sc = document.createElement('script');
+    sc.id = 'playoffsJs';
+    sc.src = '/playoffs.js';
+    sc.onload = cb;
+    document.head.appendChild(sc);
+  }
+
+  function wirePlayoffs() {
+    const panel = $('#panel');
+    $('#poDemoLive')?.addEventListener('click', () => load(() => fetch('/api/demo?asOf=13&live=1'), 'Loading the demo league mid-season…'));
+    $('#poTeam')?.addEventListener('change', (e) => { setMyTeam(Number(e.target.value)); render(); });
+    const recompute = () => {
+      if (!Object.keys(poPicks).length) { poResult = null; render(); return; }
+      loadPlayoffs(() => {
+        poResult = window.Playoffs.analyze(D.playoffs.input, { picks: poPicks });
+        const y = window.scrollY;
+        render();
+        window.scrollTo(0, y);
+      });
+    };
+    $('#poClear')?.addEventListener('click', () => { poPicks = {}; recompute(); });
+    panel.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.pick, team = b.dataset.team;
+      if (!team) delete poPicks[id]; else poPicks[id] = Number(team);
+      recompute();
+    }));
   }
 
   function loadTradeEval(cb) {

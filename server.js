@@ -2,6 +2,7 @@
 // Zero-dependency web server: serves the page in /public and a JSON API.
 //   POST /api/league  { leagueId, year, espnS2?, swid? }  -> computed stats
 //   GET  /api/demo                                       -> stats for a sample league
+//   GET  /api/demo?asOf=13&live=1                        -> the same league before week 14 ends
 //   POST /api/handoff        { espnS2, swid } -> { token }  one-time code for "Connect my phone"
 //   POST /api/handoff/claim  { token }        -> { espnS2, swid } (once, within 5 minutes)
 // Yahoo (needs YAHOO_CLIENT_ID / YAHOO_CLIENT_SECRET, see README):
@@ -18,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { fetchLeague } = require('./lib/espn');
 const { computeAll } = require('./lib/stats');
-const { demoLeague } = require('./lib/mock');
+const { demoLeague, asOfWeek } = require('./lib/mock');
 const yahoo = require('./lib/yahoo');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -57,6 +58,7 @@ function readBody(req) {
 }
 
 let demoCache = null;
+const demoAsOf = new Map();
 
 // ---------- Yahoo sign-in ----------
 // The browser holds the Yahoo refresh token in an encrypted HttpOnly cookie that only
@@ -204,6 +206,14 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { homeLeagues: [...HOME_LEAGUES] });
     }
     if (url.pathname === '/api/demo') {
+      // asOf: the demo as it looked partway through the season (for the playoff picture)
+      const asOf = Math.floor(Number(url.searchParams.get('asOf')));
+      if (asOf >= 1 && asOf <= 13) {
+        const live = url.searchParams.get('live') === '1';
+        const key = `${asOf}:${live}`;
+        if (!demoAsOf.has(key)) demoAsOf.set(key, computeAll(asOfWeek(demoLeague(), asOf, { live })));
+        return send(res, 200, demoAsOf.get(key));
+      }
       demoCache = demoCache || computeAll(demoLeague());
       return send(res, 200, demoCache);
     }
@@ -224,9 +234,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found' });
 
-    // The trade builder's valuation code is shared with the server
-    if (url.pathname === '/trade-eval.js') {
-      return fs.readFile(path.join(__dirname, 'lib', 'trade-eval.js'), (err, buf) => (err ? send(res, 404, 'Not found', 'text/plain') : send(res, 200, buf, TYPES['.js'])));
+    // The trade builder's and playoff picture's code is shared with the server
+    if (url.pathname === '/trade-eval.js' || url.pathname === '/playoffs.js') {
+      return fs.readFile(path.join(__dirname, 'lib', url.pathname.slice(1)), (err, buf) => (err ? send(res, 404, 'Not found', 'text/plain') : send(res, 200, buf, TYPES['.js'])));
     }
     // Static files
     const rel = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname).replace(/^\/+/, '');
