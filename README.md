@@ -5,6 +5,7 @@ Enter an ESPN or Yahoo league ID and season, and get:
 | Tab | What it shows |
 | --- | --- |
 | Manager stats | Record, points for/against, high/low, consistency, max possible points, lineup %, close games, blowouts, streaks, adds and trades |
+| Playoffs | Current seeds with your league's tiebreaker, playoff odds and seed chances, clinched / eliminated, what each team needs ("in if they win and X loses", points-for gaps), who to root for, and "pick the winner" what-ifs for the remaining games |
 | True ranks | All-play record (every team vs every team every week), expected wins, luck, record vs the weekly median, power rank |
 | Schedule | Hardest to easiest schedules, plus a grid of every team's record on every other team's schedule |
 | Positional ranks | Starter points by position (QB, RB, WR, TE, D/ST, K) ranked across the league |
@@ -35,6 +36,7 @@ Either make the league viewable to the public (League Manager → Basic Settings
 * `server.js` serves the page and a small API. ESPN won't answer requests made directly from a browser, so the server fetches the data.
 * `lib/espn.js` calls ESPN's unofficial API: league settings, teams, schedule and draft, then each week's box scores and transactions, then game logs for every drafted or traded player.
 * `lib/trade-eval.js` values trades for the trade builder and trade ideas. The browser loads the same file from `/trade-eval.js`, so the page and the server value trades the same way.
+* `lib/playoffs.js` works out the playoff picture: it checks every win/loss combination of the remaining games for clinched / eliminated and "in if ..." conditions, and simulates the rest of the season (projected lineups plus recent scoring) for odds and points-for tiebreaks. The browser loads it from `/playoffs.js` for what-if picks. Playoff spots and the tiebreaker come from the league settings (`playoffTeamCount`, `playoffSeedingRule`); unknown tiebreakers fall back to points for. The demo shows it mid-season at `/api/demo?asOf=13&live=1`.
 * `lib/stats.js` computes everything. Records and ranks use regular-season games only.
 * `lib/mock.js` builds the demo league in ESPN's exact data format.
 * `npm test` runs sanity checks on the math.
